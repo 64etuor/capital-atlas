@@ -1,0 +1,39 @@
+src/App.tsx
+  s_ba5f505410ccb6::t_12fc26058d1ea2 13,16-22,25,36
+src/components/TutorialOverlay.tsx
+  s_ba5f505410ccb6::t_2f415f6777c6f2 25,30,35,38,61,77,93,98,149-154,198-200
+src/features/map/MapCanvas.tsx
+  s_ba5f505410ccb6::t_ce201e36e784e6 1,18,140-148,156-167,265-274,282,285,293-301,305-316,321-323,326-329,332,340-345,370,379-383,460,512,533,547,638-653
+src/features/map/arcs.ts
+  s_ba5f505410ccb6::t_3298f3f298e706 66,102,114,153-156,159,167-175
+src/i18n/en.json
+  s_ba5f505410ccb6::t_1a1b544aba3e8a 2-6
+src/i18n/index.ts
+  s_ba5f505410ccb6::t_f6be0c11540bcb 22-27,32-36
+src/i18n/ko.json
+  s_ba5f505410ccb6::t_4ab446f4a92686 2-6
+src/lib/dataClient.test.ts
+  s_ba5f505410ccb6::t_463e398ebc951c 234-268
+src/lib/dataClient.ts
+  s_ba5f505410ccb6::t_50ef526a035f6f 220-236
+src/lib/urlState.test.ts
+  s_ba5f505410ccb6::t_24c7acfff4cf87 4,73-99
+src/lib/urlState.ts
+  s_ba5f505410ccb6::t_fa18de248e29de 11-20,76-81,83-87,107-109,132-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "60b778e7fdb687a8b7ad4462928e0040e1420992",
+  "prompts": {},
+  "sessions": {
+    "s_ba5f505410ccb6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b6df-043c-72e1-82fe-f52aaee021ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "64etuor <130260521+64etuor@users.noreply.github.com>"
+    }
+  }
+}
