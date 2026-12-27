@@ -14,8 +14,7 @@ import type { FeatureCollection } from 'geojson'
 import { useViewStore } from '../../store/viewStore'
 import { periodFromIndex } from '../../lib/periods'
 import {
-  getBilateral,
-  latestBilateralChange,
+  getMapRoutes,
   getCountries,
   getFlowsCountry,
   getGeometry,
@@ -202,6 +201,25 @@ export function MapCanvas({
     return groups
   }, [arcState])
 
+  const viewport = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(!document.hidden)
+  useEffect(() => {
+    const node = viewport.current
+    if (!node) return
+    let inFrame = true
+    const update = () => setVisible(inFrame && !document.hidden)
+    const observer = new IntersectionObserver(([entry]) => {
+      inFrame = entry.isIntersecting
+      update()
+    })
+    observer.observe(node)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
+
   const interactedRef = useRef(false)
   useEffect(() => {
     if (embed) return
@@ -219,7 +237,16 @@ export function MapCanvas({
 
   const period = periodFromIndex(periodIndex)
   const choroKey = `${basis}|${measure}|${period}|${includeEstimates}`
-  const arcKey = `${period}|${selectedCountry ?? '*'}|${measure}|${includeEstimates}`
+  // Timeline changes often map to the same bilateral snapshot. Keep its paths
+  // and GPU buffers stable while the country readings change independently.
+  const routePeriods =
+    measure === 'stock' || measure === 'flow'
+      ? base?.index.browser_v1?.[measure]
+      : undefined
+  const routePeriod = routePeriods
+    ? nearestAvailable(routePeriods, period)
+    : period
+  const arcKey = `${routePeriod}|${selectedCountry ?? '*'}|${measure}|${includeEstimates}`
 
   const loadError =
     (!base && failed === 'base') ||
@@ -322,15 +349,12 @@ export function MapCanvas({
     let alive = true
     const data = base
     async function load() {
-      const periods = data.index.periods.flows_bilateral
-      const nearest = nearestAvailable(periods, period)
-      // All bilateral changes are estimates. Never relax OBS or substitute positions.
+      // Valuation and turnover have no bilateral transaction layer.
       const file =
-        measure === 'flow'
-          ? includeEstimates
-            ? await latestBilateralChange(periods, period, () => alive)
-            : null
-          : nearest && { period: nearest, ...(await getBilateral(nearest)) }
+        routePeriod &&
+        (measure === 'stock' || (measure === 'flow' && includeEstimates))
+          ? await getMapRoutes(data.index, routePeriod, measure, () => alive)
+          : null
       if (!file) {
         if (alive)
           setArcState({ key: arcKey, routes: [], arcs: [], effPeriod: null })
@@ -365,7 +389,7 @@ export function MapCanvas({
     attempt,
     arcState?.key,
     base,
-    period,
+    routePeriod,
     selectedCountry,
     measure,
     includeEstimates,
@@ -375,7 +399,7 @@ export function MapCanvas({
 
   // ── clock: particles + idle rotation (§1.3 — the map never freezes) ─────
   useEffect(() => {
-    if (still || !active) return
+    if (still || !active || !visible) return
     const stopRotation = () => {
       interactedRef.current = true
     }
@@ -391,9 +415,8 @@ export function MapCanvas({
     const t0 = performance.now() - clockRef.current
     const tick = (now: number) => {
       const t = now - t0
-      const step = autoplay
-        ? Math.min(100, t - clockRef.current) * 0.0015
-        : 0.0115
+      const elapsed = Math.max(0, Math.min(100, t - clockRef.current))
+      const step = elapsed * (autoplay ? 0.0015 : 0.00069)
       clockRef.current = t
       setClockMs(t)
       if (
@@ -415,7 +438,7 @@ export function MapCanvas({
       for (const event of inputs)
         window.removeEventListener(event, stopRotation, true)
     }
-  }, [active, autoplay, still])
+  }, [active, autoplay, still, visible])
 
   // camera glide to a picked country (called from the click handler)
   const flyTo = (c: CountryMaster) => {
@@ -649,6 +672,7 @@ export function MapCanvas({
 
   return (
     <div
+      ref={viewport}
       aria-hidden={!active}
       inert={!active}
       className="absolute inset-0 overflow-hidden isolate"

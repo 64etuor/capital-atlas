@@ -19,7 +19,7 @@ import type {
   PeriodKey,
 } from '../types/data'
 import { formatUsd, formatUsdNet } from './format'
-import { getFxRates } from './dataClient'
+import { countryFx } from './dataClient'
 import { useViewStore } from '../store/viewStore'
 
 /** 계기 구역 LCU 표기 — 로케일 불변(Intl en-US compact 위임), U+2212 부호. */
@@ -35,7 +35,11 @@ export function formatLcu(display: number, code: string, digits = 2): string {
     .replace('-', '−')
 }
 
-export function formatLcuNet(display: number, code: string, digits = 1): string {
+export function formatLcuNet(
+  display: number,
+  code: string,
+  digits = 1,
+): string {
   if (!Number.isFinite(display) || display === 0)
     return `±${formatLcu(0, code, 0)}`
   return (display > 0 ? '+' : '') + formatLcu(display, code, digits)
@@ -110,7 +114,9 @@ export function buildMoney(
     display: (v, digits = 2) =>
       active ? formatLcu(v, entry.currency, digits) : formatUsd(v, digits),
     displayNet: (v, digits = 1) =>
-      active ? formatLcuNet(v, entry.currency, digits) : formatUsdNet(v, digits),
+      active
+        ? formatLcuNet(v, entry.currency, digits)
+        : formatUsdNet(v, digits),
     fxRows: (valueUsd, period) => {
       if (!active) return []
       const e = rateEntryFor(entry, period)
@@ -129,22 +135,34 @@ export function buildMoney(
   }
 }
 
-/** fx_rates.json 1회 로드 + 스토어 currency 구독 — 컴포넌트용. */
-export function useMoney(iso3: string | null, scope: 'country' | 'global'): Money {
+/** Fetch only the selected currency history, and only in local-currency mode. */
+export function useMoney(
+  iso3: string | null,
+  scope: 'country' | 'global',
+): Money {
   const currency = useViewStore((s) => s.currency)
-  const [fx, setFx] = useState<FxRatesFile | null>(null)
+  const [fx, setFx] = useState<{
+    code: string
+    rates: FxRatesFile | null
+  } | null>(null)
   useEffect(() => {
+    if (!iso3 || scope !== 'country' || currency !== 'lcu') return
     let alive = true
-    getFxRates()
-      .then((f) => {
-        if (alive) setFx(f)
+    countryFx(iso3)
+      .then((rates) => {
+        if (alive) setFx({ code: iso3, rates })
       })
       .catch(() => {
-        /* LCU 다이얼이 nofx로 죽을 뿐 — USD 표시는 무영향 */
+        if (alive) setFx({ code: iso3, rates: null })
       })
     return () => {
       alive = false
     }
-  }, [])
-  return buildMoney(currency, iso3, fx, scope)
+  }, [iso3, scope, currency])
+  return buildMoney(
+    currency,
+    iso3,
+    fx && fx.code === iso3 ? fx.rates : null,
+    scope,
+  )
 }

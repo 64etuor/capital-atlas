@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useViewStore } from '../store/viewStore'
-import { getFxRates } from '../lib/dataClient'
-import type { Basis, CurrencyView, FxRatesFile, MeasureType } from '../types/data'
+import { fxCoverage } from '../lib/dataClient'
+import type { Basis, CurrencyView, MeasureType } from '../types/data'
 
 interface DialOption<T extends string> {
   value: T
@@ -77,7 +77,10 @@ function Dial<T extends string>({
         type="button"
         onClick={step}
         title={currentReason}
-        aria-label={t('cluster.optionAria', { label, text: t(`cluster.opts.${current.value}`) })}
+        aria-label={t('cluster.optionAria', {
+          label,
+          text: t(`cluster.opts.${current.value}`),
+        })}
         className="w-16 border-y border-paper/10 bg-ink-1/70 py-2 text-center transition-colors duration-140 hover:bg-ink-2/80"
       >
         <span className="dial-label block text-[9px] text-paper-dim/70">
@@ -139,28 +142,25 @@ export function InstrumentCluster() {
   // 불가 시 회색+사유 — 숨기지 않는다(OECD 패턴). 스토어 값은 보존.
   const appView = useViewStore((s) => s.appView)
   const selectedCountry = useViewStore((s) => s.selectedCountry)
-  const [fx, setFx] = useState<FxRatesFile | null>(null)
+  const countryScope = appView !== 'synoptic' && selectedCountry !== null
+  const [coverage, setCoverage] = useState<string[] | null>(null)
   useEffect(() => {
+    if (!countryScope || coverage) return
     let alive = true
-    getFxRates()
-      .then((f) => {
-        if (alive) setFx(f)
+    fxCoverage()
+      .then((codes) => {
+        if (alive) setCoverage(codes)
       })
-      .catch(() => {
-        /* nofx 사유로 표시될 뿐 — USD 표시는 무영향 */
-      })
+      .catch(() => {})
     return () => {
       alive = false
     }
-  }, [])
-  const countryScope = appView !== 'synoptic' && selectedCountry !== null
+  }, [countryScope, coverage])
   const lcuReason = !countryScope
     ? t('cluster.lcuMixed')
-    : fx && !fx.countries[selectedCountry]
-      ? t('cluster.lcuNoFx')
-      : fx
-        ? undefined
-        : t('cluster.lcuNoFx')
+    : coverage?.includes(selectedCountry)
+      ? undefined
+      : t('cluster.lcuNoFx')
   const currencyDisabled: Partial<Record<CurrencyView, string>> | undefined =
     lcuReason ? { lcu: lcuReason } : undefined
 
@@ -171,12 +171,19 @@ export function InstrumentCluster() {
       aria-label={t('cluster.aria')}
       className={
         'atlas-controls absolute top-1/2 z-30 flex flex-col gap-3 pr-4 transition-[right] duration-280 ease-(--ease-baro) ' +
-        (appView === 'globe' ? '-translate-y-1/2 ' : 'min-[741px]:-translate-y-1/2 ') +
+        (appView === 'globe'
+          ? '-translate-y-1/2 '
+          : 'min-[741px]:-translate-y-1/2 ') +
         // slide clear of the observation report so the dials stay reachable
         (reportOpen ? 'right-[420px] max-[760px]:hidden' : 'right-0')
       }
     >
-      <Dial label={t('cluster.labels.basis')} options={BASIS} value={basis} onChange={setBasis} />
+      <Dial
+        label={t('cluster.labels.basis')}
+        options={BASIS}
+        value={basis}
+        onChange={setBasis}
+      />
       <Dial
         label={t('cluster.labels.measure')}
         options={MEASURE}

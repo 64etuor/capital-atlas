@@ -147,6 +147,13 @@ export interface FlowRecord extends Lineage {
  * available periods per family and the latest quarter.
  */
 export interface PeriodIndexFile {
+  /** Generated in dist only. Development and older snapshots use the source files. */
+  browser_v1?: {
+    stock: PeriodKey[]
+    flow: PeriodKey[]
+    countries: string[]
+    fx: string[]
+  }
   generated_at: string
   latest_quarter: PeriodKey
   periods: {

@@ -132,6 +132,8 @@ export function buildArcs(
 
   const scale = logScale(recs.map((r) => Math.abs(r.value_usd)))
   const arcs: FlowArc[] = []
+  // Assets on the same directed corridor share geometry but keep independent timing.
+  const paths = new Map<string, ReturnType<typeof greatCirclePath>>()
 
   for (const r of recs) {
     // Negative PIP position change reverses the visual direction; it is not an observed flow.
@@ -141,7 +143,12 @@ export function buildArcs(
     const from = countries.get(fromIso)
     const to = countries.get(toIso)
     if (!from || !to) continue
-    const gc = greatCirclePath(from.centroid, to.centroid)
+    const pair = fromIso + ':' + toIso
+    let gc = paths.get(pair)
+    if (gc === undefined) {
+      gc = greatCirclePath(from.centroid, to.centroid)
+      paths.set(pair, gc)
+    }
     if (!gc) continue
 
     const key = `${r.owner_country}-${r.issuer_country}-${r.asset}-${r.measure}`

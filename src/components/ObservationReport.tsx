@@ -2,14 +2,15 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useViewStore } from '../store/viewStore'
 import {
-  getBilateral,
+  getMapRoutes,
   getCountries,
-  getFlowsCountry,
+  getReportFlows,
   getIndex,
   getStocks,
   nearestAvailable,
 } from '../lib/dataClient'
-import { indexFromPeriod, periodFromIndex } from '../lib/periods'
+import { quarterFlow, reportWindow } from '../lib/reportFlows'
+import { periodFromIndex } from '../lib/periods'
 import { formatUsdNet } from '../lib/format'
 import { useMoney } from '../lib/money'
 import { fogAlpha } from '../lib/tokens'
@@ -35,19 +36,11 @@ const AssetTreemap = lazy(async () => ({
 
 const GRADES: readonly ConfidenceGrade[] = ['A', 'B', 'C', 'D', 'E']
 
-interface QuarterFlow {
-  period: PeriodKey
-  inflow: number
-  outflow: number
-  grade: ConfidenceGrade
-  n: number
-}
-
 interface ReportData {
   key: string
   stocks: StockRecord[]
   stocksEff: PeriodKey | null
-  flows: QuarterFlow[]
+  flows: ReturnType<typeof quarterFlow>[]
   partners: BilateralRecord[]
   partnersEff: PeriodKey | null
 }
@@ -96,7 +89,7 @@ export function ObservationReport() {
 
   const period = periodFromIndex(periodIndex)
   // Phase L: CURR=LCU — 표시 층만 변환, 도시에 원값은 USD + FX 행 병기
-  const money = useMoney(selectedCountry, 'country')
+  const money = useMoney(open ? selectedCountry : null, 'country')
   const desiredKey = `${selectedCountry}|${basis}|${period}|${includeEstimates}`
 
   useEffect(() => {
@@ -118,17 +111,17 @@ export function ObservationReport() {
         index.periods[`stocks_${basis}`],
         period,
       )
-      const flowPeriods = index.periods.flows_country
-        .filter((p) => indexFromPeriod(p) <= indexFromPeriod(period))
-        .slice(-12)
+      const flowPeriods = reportWindow(period)
       const partnersEff = nearestAvailable(
-        index.periods.flows_bilateral,
+        index.browser_v1?.stock ?? index.periods.flows_bilateral,
         period,
       )
       const [stockFile, flowFiles, partnerFile] = await Promise.all([
         stocksEff ? getStocks(basis, stocksEff) : null,
-        Promise.all(flowPeriods.map(getFlowsCountry)),
-        partnersEff ? getBilateral(partnersEff) : null,
+        getReportFlows(index, iso3, flowPeriods),
+        partnersEff
+          ? getMapRoutes(index, partnersEff, 'stock', () => alive)
+          : null,
       ])
       if (!alive) return
       const stocks = stockFile
@@ -139,29 +132,9 @@ export function ObservationReport() {
           )
         : []
 
-      const flows: QuarterFlow[] = []
-      for (const [i, p] of flowPeriods.entries()) {
-        const recs = flowFiles[i].records.filter(
-          (r) =>
-            r.country === iso3 &&
-            r.measure === 'flow' &&
-            (includeEstimates || OBSERVED_GRADES.has(r.confidence_grade)),
-        )
-        if (recs.length === 0) continue
-        let inflow = 0
-        let outflow = 0
-        let grade: ConfidenceGrade = 'A'
-        let maxAbs = -1
-        for (const r of recs) {
-          if (r.entry === 'liabilities') inflow += r.value_usd
-          else outflow += r.value_usd
-          if (Math.abs(r.value_usd) > maxAbs) {
-            maxAbs = Math.abs(r.value_usd)
-            grade = r.confidence_grade
-          }
-        }
-        flows.push({ period: p, inflow, outflow, grade, n: recs.length })
-      }
+      const flows = flowPeriods.map((p, i) =>
+        quarterFlow(p, flowFiles[i], includeEstimates),
+      )
 
       const partners = partnerFile
         ? partnerFile.records
@@ -296,10 +269,9 @@ export function ObservationReport() {
   const maxFlow = current
     ? Math.max(
         1,
-        ...current.flows.flatMap((f) => [
-          Math.abs(f.inflow),
-          Math.abs(f.outflow),
-        ]),
+        ...current.flows.flatMap((f) =>
+          f.missing ? [] : [Math.abs(f.inflow), Math.abs(f.outflow)],
+        ),
       )
     : 1
 
@@ -459,71 +431,89 @@ export function ObservationReport() {
         )}
 
         {/* Net flows by quarter */}
-        {current && current.flows.length > 0 ? (
+        {current && current.flows.some((f) => !f.missing) ? (
           <section className="border-t border-paper/10 px-6 py-5">
             <h3 className="dial-label text-paper-dim">
               {t('report.flows', { count: current.flows.length })}
             </h3>
-            <div className="mt-3 flex items-end gap-1.5">
-              {current.flows.map((f) => (
-                <button
-                  key={f.period}
-                  type="button"
-                  onClick={() =>
-                    openDossier({
-                      title: `${master?.name ?? selectedCountry} — BOP financial-account flows`,
-                      subtitle: f.period,
-                      value_usd: f.inflow - f.outflow,
-                      grade: f.grade,
-                      effective_date: undefined,
-                      source_ids: ['imf_bop'],
-                      context: [
-                        [t('report.ctxInflowSide'), formatUsdNet(f.inflow)],
-                        [t('report.ctxOutflowSide'), formatUsdNet(f.outflow)],
-                        [t('report.ctxRecords'), String(f.n)],
-                        [t('report.ctxSign'), 'BPM6 — net acquisition basis'],
-                        ...money.fxRows(f.inflow - f.outflow, f.period),
-                      ],
-                    })
-                  }
-                  title={t('report.flowBarTitle', {
-                    period: f.period,
-                    inflow: money.fmtNetAt(f.inflow, f.period),
-                    outflow: money.fmtNetAt(f.outflow, f.period),
-                  })}
-                  className="group flex h-24 flex-1 flex-col items-center justify-center gap-px"
-                >
-                  <span className="relative h-10 w-full">
-                    <span
-                      className="absolute bottom-0 left-1/2 w-[38%] -translate-x-[110%] bg-flow-in/85 transition-colors group-hover:bg-flow-in"
-                      style={{
-                        height: `${(Math.abs(f.inflow) / maxFlow) * 100}%`,
-                        opacity: f.inflow < 0 ? 0.35 : 1,
-                      }}
-                    />
-                    <span
-                      className="absolute bottom-0 left-1/2 w-[38%] translate-x-[10%] bg-flow-out/85 transition-colors group-hover:bg-flow-out"
-                      style={{
-                        height: `${(Math.abs(f.outflow) / maxFlow) * 100}%`,
-                        opacity: f.outflow < 0 ? 0.35 : 1,
-                      }}
-                    />
+            <div className="mt-3 flex items-end gap-1.5 max-[410px]:gap-0.5">
+              {current.flows.map((f) =>
+                f.missing ? (
+                  <span
+                    key={f.period}
+                    className="flex h-24 min-w-0 flex-1 flex-col items-center justify-center gap-px"
+                    title={f.period + ' · ' + t('common.noObservation')}
+                  >
+                    <span className="readout grid h-10 place-items-center text-paper-dim">
+                      —
+                    </span>
+                    <span className="readout text-[8px] text-paper-dim/70">
+                      {f.period.slice(2).replace('-', '')}
+                    </span>
+                    <span className="sr-only">{t('common.noObservation')}</span>
                   </span>
-                  <span className="readout text-[8px] text-paper-dim/70">
-                    {f.period.slice(2).replace('-', '')}
-                  </span>
-                </button>
-              ))}
+                ) : (
+                  <button
+                    key={f.period}
+                    type="button"
+                    onClick={() =>
+                      openDossier({
+                        title: `${master?.name ?? selectedCountry} — BOP financial-account flows`,
+                        subtitle: f.period,
+                        value_usd: f.inflow - f.outflow,
+                        grade: f.grade,
+                        effective_date: undefined,
+                        source_ids: ['imf_bop'],
+                        context: [
+                          [t('report.ctxInflowSide'), formatUsdNet(f.inflow)],
+                          [t('report.ctxOutflowSide'), formatUsdNet(f.outflow)],
+                          [t('report.ctxRecords'), String(f.n)],
+                          [t('report.ctxSign'), 'BPM6 — net acquisition basis'],
+                          ...money.fxRows(f.inflow - f.outflow, f.period),
+                        ],
+                      })
+                    }
+                    title={t('report.flowBarTitle', {
+                      period: f.period,
+                      inflow: money.fmtNetAt(f.inflow, f.period),
+                      outflow: money.fmtNetAt(f.outflow, f.period),
+                    })}
+                    className="group flex h-24 min-w-0 flex-1 flex-col items-center justify-center gap-px"
+                  >
+                    <span className="relative h-10 w-full">
+                      <span
+                        className="absolute bottom-0 left-1/2 w-[38%] -translate-x-[110%] bg-flow-in/85 transition-colors group-hover:bg-flow-in"
+                        style={{
+                          height: `${(Math.abs(f.inflow) / maxFlow) * 100}%`,
+                          opacity: f.inflow < 0 ? 0.35 : 1,
+                        }}
+                      />
+                      <span
+                        className="absolute bottom-0 left-1/2 w-[38%] translate-x-[10%] bg-flow-out/85 transition-colors group-hover:bg-flow-out"
+                        style={{
+                          height: `${(Math.abs(f.outflow) / maxFlow) * 100}%`,
+                          opacity: f.outflow < 0 ? 0.35 : 1,
+                        }}
+                      />
+                    </span>
+                    <span className="readout text-[8px] text-paper-dim/70">
+                      {f.period.slice(2).replace('-', '')}
+                    </span>
+                  </button>
+                ),
+              )}
             </div>
             <p className="readout mt-2 text-[9px] uppercase tracking-[0.1em] text-paper-dim/60">
               <span className="text-flow-in">■</span>{' '}
               <span className="text-flow-out">■</span> {t('report.legend')}
+              {current.flows.some((f) => f.missing) &&
+                ' · — ' + t('common.noObservation')}
             </p>
           </section>
         ) : (
           !syncing && (
             <NoObservation
-              title={t('report.flows', { count: 12 })}
+              title={t('report.flows', { count: reportWindow(period).length })}
               note={t('report.noBopRecords')}
             />
           )

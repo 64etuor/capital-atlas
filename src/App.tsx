@@ -6,23 +6,43 @@ import { ObservationReport } from './components/ObservationReport'
 import { LineageDossier } from './components/LineageDossier'
 import { CommandPalette } from './components/CommandPalette'
 import { TutorialOverlay } from './components/TutorialOverlay'
-import { MapCanvas } from './features/map/MapCanvas'
 import { SynopticView } from './features/synoptic/SynopticView'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useViewStore } from './store/viewStore'
 import { ObservationLoader } from './components/ObservationLoader'
 import { dataVintageDate } from './lib/periods'
 import { NowcastStrip } from './components/NowcastStrip'
 import { entryOptions } from './lib/urlState'
 
+const loadGlobe = () => import('./features/map/MapCanvas')
+const MapCanvas = lazy(async () => ({ default: (await loadGlobe()).MapCanvas }))
+
+// Start the engine alongside the index for direct globe visits.
+const entry = new URLSearchParams(window.location.search)
+if (
+  entry.get('embed') === '1' ||
+  !['station', 'synoptic'].includes(entry.get('view') ?? '')
+) {
+  void loadGlobe().catch(() => {})
+}
+
 const StationView = lazy(async () => ({
   default: (await import('./features/station/StationView')).StationView,
 }))
 
 function App() {
-  const station = useViewStore((s) => s.appView === 'station')
+  const view = useViewStore((s) => s.appView)
+  // Keep camera and reveal state across visits without loading WebGL on other deep links.
+  const [visited, setVisited] = useState(view === 'globe')
+  if (!visited && view === 'globe') setVisited(true)
   const { embed, autoplay, skipTutorial } = entryOptions(window.location.search)
-  const globe = <MapCanvas embed={embed} autoplay={autoplay} />
+  const globe = visited && (
+    <ChartBoundary>
+      <Suspense fallback={<ObservationLoader className="absolute inset-0" />}>
+        <MapCanvas embed={embed} autoplay={autoplay} />
+      </Suspense>
+    </ChartBoundary>
+  )
   if (embed)
     return (
       <div className="atlas-grain relative h-full overflow-hidden">{globe}</div>
@@ -32,7 +52,7 @@ function App() {
     <div className="atlas-grain relative h-full overflow-hidden">
       {globe}
       <SynopticView />
-      {station && (
+      {view === 'station' && (
         <ChartBoundary>
           <Suspense
             fallback={

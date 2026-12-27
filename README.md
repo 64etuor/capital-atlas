@@ -93,12 +93,20 @@ pnpm data:vintage   # ⑭ 실질 변경 시 빈티지 다이제스트 보존 (�
 # 검증
 pnpm typecheck      # tsc -b
 pnpm lint           # eslint (react-hooks v7 = React Compiler 규칙)
-pnpm build          # tsc -b && vite build
+pnpm test           # 데이터 처리와 화면 동작 단위 테스트
+pnpm build          # 타입 검사, Vite 빌드, 브라우저용 데이터 생성
+pnpm browser:check  # 빌드 결과를 원본과 대조하고 공통 JS 용량 검사
 ```
 
 `data:fetch`가 굽는 원시 응답은 `data-raw/`(gitignore)에 보존되고 24h 내 재사용된다.
 파이프라인 상세는 [`docs/DATA_PIPELINE.md`](./docs/DATA_PIPELINE.md),
 데이터 계약(정본)은 [`docs/DATA_CONTRACT.md`](./docs/DATA_CONTRACT.md).
+
+### 브라우저용 데이터 검증
+
+`pnpm build`는 배포할 스냅샷에서 `dist/data/browser-v1/`을 생성한다. 지구본과 리포트는 같은 분기의 양자 자료를 공유한다. 잔액과 잔액 변화 추정치를 별도 파일에 저장하고, 분기마다 반복하는 출처와 기준일은 한 번만 기록한다. 국가별 파일에는 거래 그래프에 필요한 값과 해당 국가 환율을 담는다. 원본 경로는 유지하며 개발 모드와 파생 파일을 읽지 못한 경우에는 원본을 사용한다.
+
+`pnpm browser:check`는 복원한 양자 레코드의 순서와 필드 전체, 거래 그래프의 금액·방향·등급, 국가별 환율을 대조한다. 초기 HTML에서 직접 참조하는 공통 JS 합계가 500 kB에 도달하면 CI가 실패한다. 이 한도는 화면별 동적 모듈과 데이터 다운로드를 제외한다. 실제 전송량은 `pnpm preview`에서 새 브라우저 세션으로 같은 분기와 국가를 열고 동일 출처 JS·데이터의 `encodedBodySize`를 합산해 비교한다.
 
 ### 결정론·빈티지·개정 이력 (Phase N — 초안 §10 이중 시간)
 
@@ -331,8 +339,8 @@ STATION ALL 탭의 `REALLOC` 보기는 관측된 BOP 순흐름(A등급)을 마�
   명시적으로 폴백한다.
 - **극지 통과 입자류.** 대권항로가 극점 부근을 지날 때의 스파이크는 고도를 극지에서
   0으로 테이퍼링해 크게 완화했으나, 북극 상공 흐름 밀집 구간엔 잔여 번들이 남는다.
-- **번들 청크.** deck.gl/echarts를 별도 청크로 분리했지만 두 라이브러리 청크는
-  500KB 경고 대상이다. 현재 크기는 `pnpm build` 출력이 정본이며 내부 분할은 v2 리스크다.
+- **번들 청크.** 지도와 분석 차트는 각각 해당 화면을 열 때 불러온다. 지도 모듈은
+  아직 Vite의 500 kB 경고 기준을 넘는다. 현재 크기는 `pnpm build` 출력에서 확인한다.
 - **데이터 정밀도 한계**(파이프라인 상세): IIP `P_F5`에 펀드지분 포함 →`funds` 미분리 ·
   PIP 파생 포지션 변화는 가격효과 미조정(D등급, 실제 거래 흐름이 아님) · DIP 방향원칙과 IIP 자산/부채 원칙의
   통계적 basis 차이 · 양자 레코드 |값| < $100M 프루닝

@@ -266,3 +266,149 @@ describe('latestBilateralChange', () => {
     expect(await client.latestBilateralChange(quarters, quarters[1])).toBeNull()
   })
 })
+
+describe('browser projections', () => {
+  const index = {
+    generated_at: '2026-12-21',
+    latest_quarter: q('2026-Q3'),
+    periods: {
+      stocks_owner: [],
+      stocks_issuer: [],
+      stocks_location: [],
+      flows_country: [],
+      flows_bilateral: [q('2025-Q4'), q('2026-Q1'), q('2026-Q2')],
+    },
+    browser_v1: {
+      stock: [q('2026-Q2')],
+      flow: [q('2025-Q4')],
+      countries: ['KOR'],
+      fx: ['KOR'],
+    },
+  }
+
+  it('requests one prior change file and never mistakes a position for a change', async () => {
+    const client = await freshClient()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        okJson({
+          meta: [{ period: '2025-Q4', measure: 'flow', source_id: 'imf_pip' }],
+          rows: [['KOR', 'USA', 'listed_equity', -42, 'D', 0, -52, -32]],
+        }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    expect(
+      await client.getMapRoutes(index, q('2025-Q1'), 'flow', () => true),
+    ).toBeNull()
+    const result = await client.getMapRoutes(
+      index,
+      index.latest_quarter,
+      'flow',
+      () => true,
+    )
+    expect(result).toEqual({
+      period: '2025-Q4',
+      records: [
+        {
+          owner_country: 'KOR',
+          issuer_country: 'USA',
+          asset: 'listed_equity',
+          period: '2025-Q4',
+          source_id: 'imf_pip',
+          lower_bound: -52,
+          upper_bound: -32,
+          value_usd: -42,
+          confidence_grade: 'D',
+          measure: 'flow',
+        },
+      ],
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('/data/browser-v1/flow-2025-Q4.json')
+  })
+
+  it('recovers from a missing projection via original data', async () => {
+    const client = await freshClient()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(httpError(404))
+      .mockResolvedValueOnce(
+        okJson({ records: [{ measure: 'stock', value_usd: 99 }] }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    expect(
+      await client.getMapRoutes(
+        index,
+        index.latest_quarter,
+        'stock',
+        () => true,
+      ),
+    ).toMatchObject({ period: '2026-Q2', records: [{ value_usd: 99 }] })
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/data/flows_bilateral/2026-Q2.json',
+    )
+  })
+
+  it('reuses country data between currency and flow reads and preserves missing quarters', async () => {
+    const client = await freshClient()
+    const row = { entry: 'assets', value_usd: -1, confidence_grade: 'A' }
+    const fx = { currency: 'KRW', rates: {} }
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async (path: string) =>
+        okJson(
+          path === '/data/index.json'
+            ? index
+            : { fx, flows: { '2026-Q2': [row] } },
+        ),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await client.fxCoverage()).toEqual(['KOR'])
+    expect(await client.countryFx('ZZZ')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(
+      await client.getReportFlows(index, 'KOR', [q('2026-Q1'), q('2026-Q2')]),
+    ).toEqual([[], [row]])
+    expect((await client.countryFx('KOR'))?.countries.KOR).toEqual(fx)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+it('shares the decoded snapshot across map and report requests', async () => {
+  const client = await freshClient()
+  const period = q('2025-Q4')
+  const index = {
+    generated_at: '',
+    latest_quarter: period,
+    periods: {
+      stocks_owner: [],
+      stocks_issuer: [],
+      stocks_location: [],
+      flows_country: [],
+      flows_bilateral: [period],
+    },
+    browser_v1: { stock: [period], flow: [], fx: [], countries: [] },
+  }
+  const fetchMock = vi.fn().mockResolvedValue(
+    okJson({
+      meta: [
+        {
+          period,
+          measure: 'stock',
+          position_basis: 'asset_liability',
+          source_id: 'imf_pip',
+          effective_date: '2025-12-31',
+        },
+      ],
+      rows: [['KOR', 'USA', 'listed_equity', 100, 'A', 0]],
+    }),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  const [a, b] = await Promise.all([
+    client.getMapRoutes(index, period, 'stock'),
+    client.getMapRoutes(index, period, 'stock'),
+  ])
+  expect(a?.records).toHaveLength(1)
+  expect(a?.records).toBe(b?.records)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})

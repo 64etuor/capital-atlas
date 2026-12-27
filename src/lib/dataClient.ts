@@ -5,6 +5,7 @@
 import type {
   Basis,
   BilateralFile,
+  BilateralRecord,
   CountryMaster,
   CountryDebtMarketFile,
   CountryExposureFile,
@@ -29,6 +30,12 @@ import type {
   VintageDigestFile,
   VintagesIndexFile,
 } from '../types/data'
+import {
+  unpackRoutes,
+  type PackedRoutes,
+  type CountryData,
+  type ReportFlow,
+} from './browserData'
 import { indexFromPeriod } from './periods'
 
 export interface CountryFeatureProps {
@@ -56,12 +63,19 @@ export const MAX_SHARD_CACHE = 16
 
 const isShardPath = (path: string) =>
   /^\/data\/(stocks_|flows_)/.test(path) ||
-  (/^\/data\/(station|flowmatrix|reconciliation|exposure|position_closure|debt_market)\//.test(path) &&
+  (/^\/data\/(browser-v1|station|flowmatrix|reconciliation|exposure|position_closure|debt_market)\//.test(
+    path,
+  ) &&
     !path.endsWith('/index.json'))
 
 const inflight = new Map<string, Promise<unknown>>()
 
-function fetchJson<T>(path: string): Promise<T> {
+// A route file has a single decoder. Cache the decoded promise so simultaneous
+// map and report requests share both the network response and the object graph.
+function fetchJson<T, Raw = T>(
+  path: string,
+  decode?: (raw: Raw) => T,
+): Promise<T> {
   const cached = inflight.get(path)
   if (cached) {
     if (isShardPath(path)) {
@@ -73,7 +87,7 @@ function fetchJson<T>(path: string): Promise<T> {
   }
   const p = fetch(path).then((res) => {
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`)
-    return res.json() as Promise<T>
+    return decode ? res.json().then(decode) : (res.json() as Promise<T>)
   })
   // allow retry after a failed load — identity-guarded so a late rejection
   // of an evicted promise cannot delete a newer entry under the same path
@@ -121,7 +135,8 @@ export const getVintage = (date: string) =>
   fetchJson<VintageDigestFile>(`/data/vintages/${date}.json`)
 
 /** 분기 환율 (Phase L, CURR=LCU 근거) — meta 핀 고정, 단일 lazy-load */
-export const getFxRates = () => fetchJson<FxRatesFile>('/data/meta/fx_rates.json')
+export const getFxRates = () =>
+  fetchJson<FxRatesFile>('/data/meta/fx_rates.json')
 
 /** STATION 인덱스(가용 국가 목록) — 핀 고정 */
 export const getStationIndex = () =>
@@ -181,9 +196,9 @@ export function getCountries(): Promise<Map<string, CountryMaster>> {
 let sourcesP: Promise<Map<string, SourceRegistryEntry>> | null = null
 export function getSources(): Promise<Map<string, SourceRegistryEntry>> {
   if (!sourcesP) {
-    const p = fetchJson<SourceRegistryEntry[]>(
-      '/data/meta/sources.json',
-    ).then((arr) => new Map(arr.map((s) => [s.source_id, s])))
+    const p = fetchJson<SourceRegistryEntry[]>('/data/meta/sources.json').then(
+      (arr) => new Map(arr.map((s) => [s.source_id, s])),
+    )
     p.catch(() => {
       if (sourcesP === p) sourcesP = null
     })
@@ -233,4 +248,77 @@ export async function latestBilateralChange(
     if (changes.length) return { period, records: changes }
   }
   return null
+}
+
+/** A single request for the chosen measure. Old/dev indexes keep the raw path. */
+export async function getMapRoutes(
+  index: PeriodIndexFile,
+  target: PeriodKey,
+  measure: 'stock' | 'flow',
+  active: () => boolean = () => true,
+): Promise<{ period: PeriodKey; records: BilateralRecord[] } | null> {
+  const views = index.browser_v1
+  if (views) {
+    const period = nearestAvailable(views[measure], target)
+    if (!period) return null
+    try {
+      const records = await fetchJson<BilateralRecord[], PackedRoutes>(
+        `/data/browser-v1/${measure}-${period}.json`,
+        (rows) => unpackRoutes(rows, measure, period),
+      )
+      return { period, records }
+    } catch {
+      if (!active()) return null
+      // A CDN may serve a newer index before the matching derivative is available.
+    }
+  }
+  const periods = index.periods.flows_bilateral
+  if (measure === 'flow') return latestBilateralChange(periods, target, active)
+  const period = nearestAvailable(periods, target)
+  return period ? { period, ...(await getBilateral(period)) } : null
+}
+
+function countryData(code: string) {
+  return fetchJson<CountryData>(`/data/browser-v1/${code}.json`)
+}
+
+export async function getReportFlows(
+  index: PeriodIndexFile,
+  code: string,
+  periods: PeriodKey[],
+): Promise<ReportFlow[][]> {
+  if (index.browser_v1?.countries.includes(code)) {
+    try {
+      const { flows } = await countryData(code)
+      return periods.map((period) => flows[period] ?? [])
+    } catch {
+      // Use canonical period files if the country derivative is missing.
+    }
+  }
+  return Promise.all(
+    periods.map(async (period) => {
+      if (!index.periods.flows_country.includes(period)) return []
+      return (await getFlowsCountry(period)).records.filter(
+        (row) => row.country === code && row.measure === 'flow',
+      )
+    }),
+  )
+}
+
+export async function fxCoverage(): Promise<string[]> {
+  const { browser_v1 } = await getIndex()
+  return browser_v1
+    ? browser_v1.fx
+    : Object.keys((await getFxRates()).countries)
+}
+
+export async function countryFx(code: string): Promise<FxRatesFile | null> {
+  const { browser_v1 } = await getIndex()
+  if (browser_v1) {
+    if (!browser_v1.fx.includes(code)) return null
+    const data = await countryData(code).catch(() => null)
+    if (data?.fx)
+      return { base: 'USD', countries: { [code]: data.fx }, currencies: {} }
+  }
+  return getFxRates()
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && tsx scripts/build/browser-data.ts",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run",
@@ -19,6 +19,7 @@
     "data:synoptic": "tsx scripts/build/synoptic.ts",
     "data:vintage": "tsx scripts/build/vintage.ts",
     "data:changed": "tsx scripts/check/changed.ts",
+    "browser:check": "tsx scripts/check/browser-data.ts",
     "data:check": "tsx scripts/check/sanity.ts",
     "data:station": "tsx scripts/build/station.ts",
     "data:flowmatrix": "tsx scripts/build/flowmatrix.ts",
