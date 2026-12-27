@@ -115,10 +115,11 @@ export function LineageDossier() {
   } | null>(null)
 
   useEffect(() => {
+    if (!open) return
     getSources().then(setSources).catch(() => {
       /* dossier still renders source_ids raw if the registry fails */
     })
-  }, [])
+  }, [open])
 
   // REVISIONS (§15.5) — 열릴 때만 빈티지 다이제스트 lazy-load, 날조 금지.
   // 로딩 상태는 결과 id 불일치로 파생(effect 내 동기 setState 금지 규칙 준수).
@@ -203,13 +204,13 @@ export function LineageDossier() {
       aria-hidden={!open}
       inert={!open}
       className={
-        'absolute bottom-24 left-1/2 z-30 w-[min(720px,92vw)] -translate-x-1/2 border border-paper/12 bg-ink-0/95 transition-all duration-280 ease-(--ease-baro) ' +
+        'absolute bottom-24 max-h-[calc(100dvh-116px)] overflow-y-auto left-1/2 z-[35] w-[min(720px,92vw)] -translate-x-1/2 border border-paper/12 bg-ink-0/95 transition-all duration-280 ease-(--ease-baro) ' +
         (open
           ? 'translate-y-0 opacity-100'
           : 'pointer-events-none translate-y-6 opacity-0')
       }
     >
-      <header className="flex items-center justify-between border-b border-paper/10 px-5 py-2">
+      <header className="sticky top-0 z-10 bg-ink-0 flex items-center justify-between border-b border-paper/10 px-5 py-2">
         <p className="dial-label text-paper-dim">{t('dossier.title')}</p>
         <button
           type="button"

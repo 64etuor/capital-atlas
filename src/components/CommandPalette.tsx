@@ -4,6 +4,7 @@
  * 입력 상태는 열릴 때마다 초기화 — 시트를 open 시에만 마운트해 자연 리셋
  * (effect-내 동기 setState 금지 규칙 준수).
  */
+import { readPreference, savePreference } from '../lib/preferences'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useViewStore } from '../store/viewStore'
@@ -23,7 +24,7 @@ const MAX_RECENT = 6
 
 const readRecents = (): string[] => {
   try {
-    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown
+    const raw = JSON.parse(readPreference(RECENT_KEY) ?? '[]') as unknown
     return Array.isArray(raw)
       ? raw.filter((x): x is string => typeof x === 'string')
       : []
@@ -91,6 +92,12 @@ function PaletteSheet({
   const suggestions = suggest(query, ctx)
   const activeIdx = Math.min(active, Math.max(suggestions.length - 1, 0))
 
+  useEffect(() => {
+    document
+      .getElementById('atlas-command-' + activeIdx)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [activeIdx])
+
   const run = (s: PaletteSuggestion | undefined) => {
     if (!s) return
     const store = useViewStore.getState()
@@ -112,7 +119,7 @@ function PaletteSheet({
         0,
         MAX_RECENT,
       )
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+      savePreference(RECENT_KEY, JSON.stringify(next))
     }
     setOpen(false)
   }
@@ -120,6 +127,7 @@ function PaletteSheet({
   const onKeyDown = (e: React.KeyboardEvent) => {
     const n = Math.max(suggestions.length, 1)
     if (e.key === 'Escape') {
+      e.stopPropagation()
       e.preventDefault()
       setOpen(false)
     } else if (e.key === 'ArrowDown') {
@@ -152,6 +160,12 @@ function PaletteSheet({
           <input
             // 팔레트의 존재 이유가 즉시 타이핑 — autoFocus 의도적
             autoFocus
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="atlas-commands"
+            aria-activedescendant={
+              suggestions.length ? 'atlas-command-' + activeIdx : undefined
+            }
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
@@ -162,10 +176,11 @@ function PaletteSheet({
             placeholder={t('palette.placeholder')}
             spellCheck={false}
             autoComplete="off"
-            className="readout w-full bg-transparent text-[13px] tracking-[0.08em] text-paper placeholder:text-paper-dim/40 focus:outline-none"
+            className="readout min-w-0 w-full bg-transparent text-[13px] tracking-[0.08em] text-paper placeholder:text-paper-dim/40 focus:outline-none"
           />
         </div>
         <ul
+          id="atlas-commands"
           role="listbox"
           aria-label={t('palette.aria')}
           className="max-h-[40vh] overflow-y-auto py-1"
@@ -176,7 +191,12 @@ function PaletteSheet({
             </li>
           )}
           {suggestions.map((s, i) => (
-            <li key={s.id} role="option" aria-selected={i === activeIdx}>
+            <li
+              key={s.id}
+              id={'atlas-command-' + i}
+              role="option"
+              aria-selected={i === activeIdx}
+            >
               <button
                 type="button"
                 onClick={() => run(s)}

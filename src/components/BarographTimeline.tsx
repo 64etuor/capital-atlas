@@ -80,7 +80,7 @@ export function BarographTimeline() {
         // shrink to the remaining width so the observation report (§5, 420px)
         // never clips the right edge of the strip chart
         'absolute bottom-0 left-0 z-10 px-6 pb-3 transition-[right] duration-280 ease-(--ease-baro) ' +
-        (reportOpen ? 'right-[420px]' : 'right-0')
+        (reportOpen ? 'right-[420px] max-[760px]:hidden' : 'right-0')
       }
     >
       <span className="readout absolute -top-5 left-6 hidden text-[10px] uppercase tracking-widest text-paper-dim lg:block">{t('desk.timeline')}</span>

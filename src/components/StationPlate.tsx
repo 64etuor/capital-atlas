@@ -22,6 +22,8 @@ export function StationPlate({
   const appView = useViewStore((s) => s.appView)
   const setAppView = useViewStore((s) => s.setAppView)
   const locale = currentLocale()
+  const setPaletteOpen = useViewStore((s) => s.setPaletteOpen)
+  const setTutorialOpen = useViewStore((s) => s.setTutorialOpen)
   return (
     <div className="pointer-events-none absolute left-6 top-5 z-10 select-none">
       <div className="flex items-baseline gap-3">
@@ -83,6 +85,20 @@ export function StationPlate({
             {s.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          aria-label={t('palette.aria')}
+          aria-keyshortcuts="Control+k Meta+k"
+          className="flex items-center gap-2 border-y border-paper/15 px-2 text-paper transition-colors hover:text-flow-in"
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <circle cx="6.5" cy="6.5" r="4.8" />
+            <path d="m10 10 4.5 4.5" />
+          </svg>
+          <span className="dial-label max-[460px]:hidden">{t('common.search')}</span>
+        </button>
+        <button type="button" onClick={() => setTutorialOpen(true)} aria-label={t('tutorial.aria')} className="readout border-y border-paper/15 px-2 text-xs text-paper hover:text-flow-in">?</button>
       </div>
     </div>
   )

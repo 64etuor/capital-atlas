@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   DeckGL,
   _GlobeView as GlobeView,
@@ -39,6 +39,7 @@ import {
 import { ARC_LOOP, buildArcs, type FlowArc, type GradeClass } from './arcs'
 import { lerpRgb, pressureColor, rgbVar } from '../../lib/tokens'
 import { formatUsd, formatUsdNet } from '../../lib/format'
+import { FeedError } from '../../components/FeedError'
 import { ObservationLoader } from '../../components/ObservationLoader'
 import type { MarketRow } from './market'
 import { GlobeOverview } from './GlobeOverview'
@@ -188,7 +189,18 @@ export function MapCanvas({
   const [choro, setChoro] = useState<ChoroState | null>(null)
   const [arcState, setArcState] = useState<ArcState | null>(null)
   const [hover, setHover] = useState<HoverState | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const active = appView === 'globe'
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState<string | null>(null)
+  const particles = useMemo(() => {
+    const groups: Record<GradeClass, FlowArc[]> = {
+      obs: [],
+      derived: [],
+      model: [],
+    }
+    for (const arc of arcState?.arcs ?? []) groups[arc.gradeClass].push(arc)
+    return groups
+  }, [arcState])
 
   const interactedRef = useRef(false)
   useEffect(() => {
@@ -209,8 +221,14 @@ export function MapCanvas({
   const choroKey = `${basis}|${measure}|${period}|${includeEstimates}`
   const arcKey = `${period}|${selectedCountry ?? '*'}|${measure}|${includeEstimates}`
 
+  const loadError =
+    (!base && failed === 'base') ||
+    (failed === choroKey && choro?.key !== choroKey) ||
+    (failed === arcKey && arcState?.key !== arcKey)
+
   // ── base datasets (geometry + country master + period index) ─────────────
   useEffect(() => {
+    if (!active || base) return
     let alive = true
     Promise.all([getGeometry(), getCountries(), getIndex()])
       .then(([geo, countries, index]) => {
@@ -221,17 +239,17 @@ export function MapCanvas({
         }
         setBase({ geo, countries, index })
       })
-      .catch((err: unknown) => {
-        if (alive) setLoadError(String(err))
+      .catch(() => {
+        if (alive) setFailed('base')
       })
     return () => {
       alive = false
     }
-  }, [])
+  }, [active, base, attempt])
 
   // ── choropleth readings for the current instrument state ────────────────
   useEffect(() => {
-    if (!base) return
+    if (!active || !base || choro?.key === choroKey) return
     let alive = true
     const { index } = base
     const commit = (s: Omit<ChoroState, 'key'>) => {
@@ -280,17 +298,27 @@ export function MapCanvas({
         noData: false,
       })
     }
-    load().catch((err: unknown) => {
-      if (alive) setLoadError(String(err))
+    load().catch(() => {
+      if (alive) setFailed(choroKey)
     })
     return () => {
       alive = false
     }
-  }, [base, basis, measure, period, includeEstimates, choroKey])
+  }, [
+    active,
+    attempt,
+    choro?.key,
+    base,
+    basis,
+    measure,
+    period,
+    includeEstimates,
+    choroKey,
+  ])
 
   // ── bilateral arcs (particle wind) ───────────────────────────────────────
   useEffect(() => {
-    if (!base) return
+    if (!active || !base || arcState?.key === arcKey) return
     let alive = true
     const data = base
     async function load() {
@@ -326,13 +354,16 @@ export function MapCanvas({
           : []
       setArcState({ key: arcKey, routes, arcs, effPeriod: file.period })
     }
-    load().catch((err: unknown) => {
-      if (alive) setLoadError(String(err))
+    load().catch(() => {
+      if (alive) setFailed(arcKey)
     })
     return () => {
       alive = false
     }
   }, [
+    active,
+    attempt,
+    arcState?.key,
     base,
     period,
     selectedCountry,
@@ -344,7 +375,7 @@ export function MapCanvas({
 
   // ── clock: particles + idle rotation (§1.3 — the map never freezes) ─────
   useEffect(() => {
-    if (still) return
+    if (still || !active) return
     const stopRotation = () => {
       interactedRef.current = true
     }
@@ -357,7 +388,7 @@ export function MapCanvas({
         })
     }
     let raf = 0
-    const t0 = performance.now()
+    const t0 = performance.now() - clockRef.current
     const tick = (now: number) => {
       const t = now - t0
       const step = autoplay
@@ -384,7 +415,7 @@ export function MapCanvas({
       for (const event of inputs)
         window.removeEventListener(event, stopRotation, true)
     }
-  }, [autoplay, still])
+  }, [active, autoplay, still])
 
   // camera glide to a picked country (called from the click handler)
   const flyTo = (c: CountryMaster) => {
@@ -576,7 +607,7 @@ export function MapCanvas({
         ? ARC_LOOP * 0.37
         : ((clockMs / 1000) * 4.0) % ARC_LOOP
       for (const cls of ['obs', 'derived', 'model'] as const) {
-        const list = arcState.arcs.filter((a) => a.gradeClass === cls)
+        const list = particles[cls]
         if (list.length === 0) continue
         const cfg = TRIP_CLASSES[cls]
         layers.push(
@@ -617,7 +648,11 @@ export function MapCanvas({
       : null
 
   return (
-    <div className="absolute inset-0 overflow-hidden">
+    <div
+      aria-hidden={!active}
+      inert={!active}
+      className="absolute inset-0 overflow-hidden isolate"
+    >
       {/* horizon glow — the atmosphere breathes even before data arrives */}
       <div
         aria-hidden="true"
@@ -649,26 +684,18 @@ export function MapCanvas({
             if (!info.picked) selectCountry(null)
           }}
         />
-      ) : loadError ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-          <p className="dial-label text-signal">OBSERVATION FAULT</p>
-          <p className="readout max-w-md text-center text-[11px] text-paper-dim">
-            {loadError}
-          </p>
-        </div>
       ) : (
-        <ObservationLoader className="absolute inset-0" />
+        !loadError && <ObservationLoader className="absolute inset-0" />
       )}
 
-      {ready && loadError && (
-        <div
-          role="alert"
-          className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-ink-0/55"
-        >
-          <p className="dial-label text-signal">OBSERVATION FAULT</p>
-          <p className="readout max-w-md text-center text-[11px] text-paper-dim">
-            {loadError}
-          </p>
+      {loadError && (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-ink-0/80">
+          <FeedError
+            retry={() => {
+              setFailed(null)
+              setAttempt((n) => n + 1)
+            }}
+          />
         </div>
       )}
 

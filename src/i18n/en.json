@@ -47,6 +47,9 @@
     "noChange": "No matching changes"
   },
   "common": {
+    "search": "Search",
+    "feedError": "Unable to load data.",
+    "retry": "Retry",
     "close": "Close",
     "preparing": "PREPARING OBSERVATION",
     "syncing": "SYNCING SHARDS",

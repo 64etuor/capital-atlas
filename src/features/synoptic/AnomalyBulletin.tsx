@@ -131,9 +131,9 @@ export function VisibilityBar({ period, gradeMix }: VisibilityProps) {
       title={t('synoptic.visibilityTitle')}
       onClick={() =>
         openDossier({
-          title: 'Visibility — observation grade mix',
+          title: 'Visibility — observed share of records',
           subtitle: `SYNOPTIC · ${period}`,
-          value_usd: total,
+          value_ratio: observed / total,
           grade: 'A',
           source_ids: ['imf_iip', 'imf_bop'],
           context: GRADES.map((g) => [

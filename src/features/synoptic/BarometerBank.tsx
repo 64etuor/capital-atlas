@@ -142,7 +142,7 @@ export function BarometerBank({
                   {/* §6 안개 — 추정 비중만큼 문자 그대로 뿌옇게 */}
                   {fog > 0.01 && (
                     <span
-                      className="atlas-grain absolute inset-0"
+                      className="absolute inset-0"
                       style={{ background: 'var(--atlas-ink-1)', opacity: fog }}
                     />
                   )}

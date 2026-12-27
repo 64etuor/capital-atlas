@@ -1,3 +1,4 @@
+import { corridorPeriod } from './shared'
 import { describe, expect, it } from 'vitest'
 import type { SynopticCorridor } from '../../types/data'
 import {
@@ -71,5 +72,20 @@ describe('corridorDossierPayload — source and basis honesty', () => {
     expect(
       corridorCoverageLabel(['imf_pip'], ['asset_liability']),
     ).not.toContain('DIP')
+  })
+})
+
+describe('corridorPeriod', () => {
+  const position = corridor('imf_pip', 'asset_liability')
+  const change = { ...position, grade: 'D' as const }
+  const quarters = {
+    '2026-Q2': { stock: [position], flow: [] },
+    '2026-Q4': { stock: [], flow: [change] },
+    '2025-Q4': { stock: [position], flow: [change] },
+  }
+  it('selects a period per measure without borrowing from the future', () => {
+    expect(corridorPeriod(quarters, '2026-Q3', true)).toBe('2025-Q4')
+    expect(corridorPeriod(quarters, '2026-Q3', false)).toBe('2026-Q2')
+    expect(corridorPeriod(quarters, '2025-Q1', true)).toBeNull()
   })
 })

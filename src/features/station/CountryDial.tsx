@@ -2,6 +2,7 @@
  * 국가 다이얼 — mono 검색 콤보(§5 계기 어법). 타이핑 필터 + 완전한 키보드
  * 조작(↑↓/Enter/Esc). WORLD = 세계 집계(WLD).
  */
+import { readPreference, savePreference } from '../../lib/preferences'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -14,7 +15,7 @@ export interface DialCountry {
 const RECENT_KEY = 'atlas.recentStations'
 function readRecents(): string[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown
+    const raw = JSON.parse(readPreference(RECENT_KEY) ?? '[]') as unknown
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string').slice(0, 5) : []
   } catch {
     return []
@@ -22,7 +23,7 @@ function readRecents(): string[] {
 }
 function pushRecent(iso3: string): void {
   if (iso3 === 'WLD') return
-  localStorage.setItem(
+  savePreference(
     RECENT_KEY,
     JSON.stringify([iso3, ...readRecents().filter((r) => r !== iso3)].slice(0, 5)),
   )

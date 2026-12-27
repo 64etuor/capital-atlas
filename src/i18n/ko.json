@@ -47,6 +47,9 @@
     "noChange": "해당 조건의 변화 자료 없음"
   },
   "common": {
+    "search": "검색",
+    "feedError": "자료를 불러오지 못했습니다.",
+    "retry": "다시 시도",
     "close": "닫기",
     "preparing": "관측 준비 중",
     "syncing": "데이터 샤드 동기화 중",

@@ -167,11 +167,13 @@ export function InstrumentCluster() {
   return (
     <nav
       data-tour="cluster"
+      data-view={appView}
       aria-label={t('cluster.aria')}
       className={
-        'absolute top-1/2 z-30 flex -translate-y-1/2 flex-col gap-3 pr-4 transition-[right] duration-280 ease-(--ease-baro) ' +
+        'atlas-controls absolute top-1/2 z-30 flex flex-col gap-3 pr-4 transition-[right] duration-280 ease-(--ease-baro) ' +
+        (appView === 'globe' ? '-translate-y-1/2 ' : 'min-[741px]:-translate-y-1/2 ') +
         // slide clear of the observation report so the dials stay reachable
-        (reportOpen ? 'right-[420px]' : 'right-0')
+        (reportOpen ? 'right-[420px] max-[760px]:hidden' : 'right-0')
       }
     >
       <Dial label={t('cluster.labels.basis')} options={BASIS} value={basis} onChange={setBasis} />

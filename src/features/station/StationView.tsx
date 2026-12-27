@@ -3,7 +3,7 @@
  * 상세 진입. 유동 판단의 핵심 = 흐름 분해(실거래 vs 평가효과 분리, §15.2).
  * 카드 금지(§1.4) — 계기 스트립·분석 시트·괘선 조판만.
  *
- * SYNOPTIC과 같은 방식으로 항상 마운트, GLOBE 위를 덮는다(§4 로드 1회).
+ * STATION 진입 시 차트 모듈을 로드하고 GLOBE 위를 덮는다.
  * 국가 선택은 지구본의 selectedCountry와 양방향 동기화된다.
  */
 import { useEffect, useState } from 'react'
@@ -69,6 +69,7 @@ import {
   yoyStock,
 } from './derive'
 import { OBSERVED_GRADES, STATION_ASSET_ORDER, quarterEnd } from './shared'
+import { FeedError } from '../../components/FeedError'
 import { ObservationLoader } from '../../components/ObservationLoader'
 
 const INK_BG =
@@ -93,6 +94,7 @@ export function StationView() {
     () => new Map(),
   )
   const [file, setFile] = useState<StationFile | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [loadError, setLoadError] = useState<string | null>(null)
   // 자산 탭 = 스토어 stationAsset — URL 딥링크·커맨드 팔레트와 단일 경로
   const tab = useViewStore((s) => s.stationAsset)
@@ -114,12 +116,12 @@ export function StationView() {
     return () => {
       alive = false
     }
-  }, [visible, index])
+  }, [visible, index, attempt])
 
   const known = iso === 'WLD' || (index?.countries.includes(iso) ?? false)
 
   useEffect(() => {
-    if (!visible || !known) return
+    if (!visible || !known || !index) return
     let alive = true
     getStation(iso)
       .then((f) => {
@@ -134,7 +136,7 @@ export function StationView() {
     return () => {
       alive = false
     }
-  }, [visible, iso, known])
+  }, [visible, iso, known, index, attempt])
 
   const current = file?.iso3 === iso ? file : null
   const name =
@@ -159,7 +161,13 @@ export function StationView() {
       }
       style={{ background: INK_BG }}
     >
-      {!known ? (
+      {loadError ? (
+        <div className="grid h-full place-items-center">
+          <FeedError retry={() => { setLoadError(null); setAttempt(n => n + 1) }} />
+        </div>
+      ) : !index ? (
+        <ObservationLoader variant="full" className="h-full" />
+      ) : !known ? (
         <div className="flex h-full flex-col items-center justify-center gap-4">
           <p className="readout text-[12px] tracking-[0.18em] text-paper-dim">
             NO STATION OBSERVATIONS FOR {iso}
@@ -172,17 +180,9 @@ export function StationView() {
           />
         </div>
       ) : !current ? (
-        loadError ? (
-          <div
-            role="alert"
-            className="readout flex h-full items-center justify-center text-[12px] tracking-[0.18em] text-paper-dim"
-          >
-            STATION FEED UNAVAILABLE — {loadError}
-          </div>
-        ) : (
-          <ObservationLoader variant="full" className="h-full" />
-        )
+        <ObservationLoader variant="full" className="h-full" />
       ) : (
+        <div className="analysis-scroll" key={iso}>
         <StationBody
           file={current}
           iso={iso}
@@ -197,6 +197,7 @@ export function StationView() {
           onPickPeriod={setPeriodIndex}
           openDossier={openDossier}
         />
+        </div>
       )}
     </div>
   )
@@ -697,8 +698,7 @@ function StationBody({
       : null
 
   return (
-    // pt-40: 좌상 명판(뷰 토글 행 ~155px)이 국가 다이얼 클릭을 가로채지 않게
-    <div className="flex h-full flex-col gap-3 pb-24 pl-6 pr-28 pt-40">
+    <div className="station-grid flex h-full flex-col gap-3">
       <header className="flex shrink-0 items-end justify-between gap-6">
         <div className="min-w-0">
           <CountryDial

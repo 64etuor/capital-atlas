@@ -6,6 +6,8 @@ import type {
   AssetClass,
   ConfidenceGrade,
   SynopticCell,
+  SynopticFile,
+  PeriodKey,
 } from '../../types/data'
 
 export const OBSERVED_GRADES: ReadonlySet<ConfidenceGrade> = new Set(['A', 'B'])
@@ -35,7 +37,7 @@ export function modeCell(c: SynopticCell, observedOnly: boolean): ModeCell {
     flowNet: (flowIn + flowOut) / 2,
     flowGross: observedOnly ? c.flow_gross_obs : c.flow_gross,
     valuation: observedOnly ? 0 : c.valuation,
-    obsShare: c.obs_share,
+    obsShare: observedOnly && c.stock_obs > 0 ? 1 : c.obs_share,
     share: observedOnly ? c.share_obs : c.share,
     records: c.records,
   }
@@ -66,4 +68,22 @@ export const ASSET_ABBR: Record<AssetClass, string> = {
   residential_property: 'HSNG',
   commodities: 'CMDT',
   crypto: 'CRYP',
+}
+
+export function corridorPeriod(
+  corridors: SynopticFile['corridors'],
+  target: PeriodKey,
+  isFlow: boolean,
+) {
+  const field = isFlow ? 'flow' : 'stock'
+  let best: PeriodKey | null = null
+  for (const period of Object.keys(corridors) as PeriodKey[]) {
+    if (
+      period <= target &&
+      (!best || period > best) &&
+      corridors[period][field].length
+    )
+      best = period
+  }
+  return best
 }

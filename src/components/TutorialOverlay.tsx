@@ -4,7 +4,8 @@
  * reduced-motion 존중(transition 제거). 단계 상태는 시트를 open 시에만
  * 마운트해 자연 리셋.
  */
-import { useEffect, useState } from 'react'
+import { readPreference, savePreference } from '../lib/preferences'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useViewStore } from '../store/viewStore'
 
@@ -23,16 +24,18 @@ const STEPS: readonly Step[] = [
 ]
 
 export function TutorialOverlay({ skipAuto }: { skipAuto: boolean }) {
+  const shown = useRef(false)
   const open = useViewStore((s) => s.tutorialOpen)
 
   // 첫 방문 1회 자동 노출 — 로드 시퀀스(§4 ~1.6s) 뒤에
   useEffect(() => {
-    if (skipAuto || localStorage.getItem(SEEN_KEY)) return
+    if (open) shown.current = true
+    if (shown.current || skipAuto || readPreference(SEEN_KEY)) return
     const timer = setTimeout(() => {
       useViewStore.getState().setTutorialOpen(true)
     }, 1_800)
     return () => clearTimeout(timer)
-  }, [skipAuto])
+  }, [skipAuto, open])
 
   if (!open) return null
   return <TutorialSheet remember={!skipAuto} />
@@ -74,7 +77,7 @@ function TutorialSheet({ remember }: { remember: boolean }) {
   }, [step])
 
   const close = () => {
-    if (remember) localStorage.setItem(SEEN_KEY, '1')
+    if (remember) savePreference(SEEN_KEY, '1')
     useViewStore.getState().setTutorialOpen(false)
   }
   const goto = (n: number) => {
@@ -90,7 +93,7 @@ function TutorialSheet({ remember }: { remember: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (useViewStore.getState().paletteOpen) return
-      if (remember) localStorage.setItem(SEEN_KEY, '1')
+      if (remember) savePreference(SEEN_KEY, '1')
       useViewStore.getState().setTutorialOpen(false)
     }
     window.addEventListener('keydown', onKey)
@@ -101,15 +104,16 @@ function TutorialSheet({ remember }: { remember: boolean }) {
   const current = STEPS[step]
 
   // 캡션 위치: 대상 아래 우선, 하단 공백 부족 시 위
+  const left = Math.max(12, Math.min(rect?.left ?? 12, window.innerWidth - 372))
   const captionStyle: React.CSSProperties = rect
     ? rect.top + rect.height + 190 < window.innerHeight
       ? {
           top: rect.top + rect.height + 14,
-          left: Math.min(Math.max(rect.left, 16), window.innerWidth - 376),
+          left,
         }
       : {
-          top: rect.top - 190,
-          left: Math.min(Math.max(rect.left, 16), window.innerWidth - 376),
+          top: Math.max(12, rect.top - 190),
+          left,
         }
     : { top: '38%', left: '50%', transform: 'translateX(-50%)' }
 
@@ -169,7 +173,7 @@ function TutorialSheet({ remember }: { remember: boolean }) {
       )}
 
       <div
-        className="absolute w-[360px] border border-paper/15 bg-ink-1 p-4 transition-[top,left] duration-280 ease-(--ease-baro) motion-reduce:transition-none"
+        className="absolute w-[min(360px,calc(100vw-24px))] max-h-[60vh] overflow-y-auto border border-paper/15 bg-ink-1 p-4 transition-[top,left] duration-280 ease-(--ease-baro) motion-reduce:transition-none"
         style={captionStyle}
       >
         <p className="dial-label text-flow-in">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useViewStore } from '../store/viewStore'
 import {
@@ -15,7 +15,8 @@ import { useMoney } from '../lib/money'
 import { fogAlpha } from '../lib/tokens'
 import { OBSERVED_GRADES, summarizeStocks } from '../features/map/aggregate'
 import { Odometer } from './Odometer'
-import { AssetTreemap } from './AssetTreemap'
+import { ChartBoundary } from './ChartBoundary'
+import { FeedError } from './FeedError'
 import { ASSET_LABELS, type TreemapItem } from '../lib/assetLabels'
 import type {
   BilateralRecord,
@@ -27,6 +28,10 @@ import type {
 import type { DossierPayload } from '../types/dossier'
 import { bilateralPositionSubtitle } from '../features/synoptic/corridorDossier'
 import { ObservationLoader } from './ObservationLoader'
+
+const AssetTreemap = lazy(async () => ({
+  default: (await import('./AssetTreemap')).AssetTreemap,
+}))
 
 const GRADES: readonly ConfidenceGrade[] = ['A', 'B', 'C', 'D', 'E']
 
@@ -85,6 +90,8 @@ export function ObservationReport() {
   const [countries, setCountries] = useState<Map<string, CountryMaster>>(
     () => new Map(),
   )
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [data, setData] = useState<ReportData | null>(null)
 
   const period = periodFromIndex(periodIndex)
@@ -93,34 +100,48 @@ export function ObservationReport() {
   const desiredKey = `${selectedCountry}|${basis}|${period}|${includeEstimates}`
 
   useEffect(() => {
-    getCountries().then(setCountries).catch(() => {})
-  }, [])
+    if (open)
+      getCountries()
+        .then(setCountries)
+        .catch(() => {})
+  }, [open, attempt])
 
   useEffect(() => {
-    if (!selectedCountry) return
+    if (!open || !selectedCountry) return
     let alive = true
     async function load() {
       const iso3 = selectedCountry as string
       const index = await getIndex()
+      if (!alive) return
 
       const stocksEff = nearestAvailable(
         index.periods[`stocks_${basis}`],
         period,
       )
-      const stocks = stocksEff
-        ? (await getStocks(basis, stocksEff)).records.filter(
+      const flowPeriods = index.periods.flows_country
+        .filter((p) => indexFromPeriod(p) <= indexFromPeriod(period))
+        .slice(-12)
+      const partnersEff = nearestAvailable(
+        index.periods.flows_bilateral,
+        period,
+      )
+      const [stockFile, flowFiles, partnerFile] = await Promise.all([
+        stocksEff ? getStocks(basis, stocksEff) : null,
+        Promise.all(flowPeriods.map(getFlowsCountry)),
+        partnersEff ? getBilateral(partnersEff) : null,
+      ])
+      if (!alive) return
+      const stocks = stockFile
+        ? stockFile.records.filter(
             (r) =>
               r.country === iso3 &&
               (includeEstimates || OBSERVED_GRADES.has(r.confidence_grade)),
           )
         : []
 
-      const flowPeriods = index.periods.flows_country
-        .filter((p) => indexFromPeriod(p) <= indexFromPeriod(period))
-        .slice(-12)
       const flows: QuarterFlow[] = []
-      for (const p of flowPeriods) {
-        const recs = (await getFlowsCountry(p)).records.filter(
+      for (const [i, p] of flowPeriods.entries()) {
+        const recs = flowFiles[i].records.filter(
           (r) =>
             r.country === iso3 &&
             r.measure === 'flow' &&
@@ -142,24 +163,20 @@ export function ObservationReport() {
         flows.push({ period: p, inflow, outflow, grade, n: recs.length })
       }
 
-      const partnersEff = nearestAvailable(
-        index.periods.flows_bilateral,
-        period,
-      )
-      const partners = partnersEff
-        ? (await getBilateral(partnersEff)).records
+      const partners = partnerFile
+        ? partnerFile.records
             .filter(
               (r) =>
                 r.measure === 'stock' &&
                 (r.owner_country === iso3 || r.issuer_country === iso3) &&
-                (includeEstimates ||
-                  OBSERVED_GRADES.has(r.confidence_grade)),
+                (includeEstimates || OBSERVED_GRADES.has(r.confidence_grade)),
             )
             .sort((a, b) => Math.abs(b.value_usd) - Math.abs(a.value_usd))
             .slice(0, 6)
         : []
 
       if (alive) {
+        setFailedKey(null)
         setData({
           key: `${iso3}|${basis}|${period}|${includeEstimates}`,
           stocks,
@@ -171,16 +188,41 @@ export function ObservationReport() {
       }
     }
     load().catch(() => {
-      if (alive) setData(null)
+      if (alive) setFailedKey(desiredKey)
     })
     return () => {
       alive = false
     }
-  }, [selectedCountry, basis, period, includeEstimates])
+  }, [
+    open,
+    selectedCountry,
+    basis,
+    period,
+    includeEstimates,
+    desiredKey,
+    attempt,
+  ])
 
   const master = selectedCountry ? countries.get(selectedCountry) : undefined
   const current = data && data.key === desiredKey ? data : null
   const syncing = open && !current
+
+  useEffect(() => {
+    if (!open) return
+    const onEscape = (event: KeyboardEvent) => {
+      const state = useViewStore.getState()
+      if (
+        event.key !== 'Escape' ||
+        state.paletteOpen ||
+        state.tutorialOpen ||
+        state.dossierOpen
+      )
+        return
+      selectCountry(null)
+    }
+    window.addEventListener('keydown', onEscape, true)
+    return () => window.removeEventListener('keydown', onEscape, true)
+  }, [open, selectCountry])
 
   // ── headline aggregation ──────────────────────────────────────────────
   const reading = current
@@ -278,7 +320,7 @@ export function ObservationReport() {
               ? ` · OBS ${current.stocksEff}`
               : ''}
           </p>
-          <h2 className="font-display text-[clamp(3rem,6vw,5.5rem)] leading-[0.95] text-paper">
+          <h2 className="font-display [overflow-wrap:anywhere] text-[clamp(3rem,6vw,5.5rem)] leading-[0.95] text-paper">
             {master?.name ?? selectedCountry ?? '—'}
           </h2>
           <p className="readout mt-1 text-[11px] tracking-[0.12em] text-paper-dim/70">
@@ -298,18 +340,27 @@ export function ObservationReport() {
           type="button"
           onClick={() => selectCountry(null)}
           aria-label={t('report.closeAria')}
-          className="readout mt-1 px-2 py-1 text-[13px] text-paper-dim transition-colors duration-140 hover:text-paper"
+          className="readout mt-1 shrink-0 px-2 py-1 text-[13px] text-paper-dim transition-colors duration-140 hover:text-paper"
         >
           ✕
         </button>
       </div>
 
-      {syncing && (
-        <ObservationLoader
-          variant="compact"
-          label={t('report.syncing')}
-          className="px-6 pt-3"
+      {syncing && failedKey === desiredKey ? (
+        <FeedError
+          retry={() => {
+            setFailedKey(null)
+            setAttempt((n) => n + 1)
+          }}
         />
+      ) : (
+        syncing && (
+          <ObservationLoader
+            variant="compact"
+            label={t('report.syncing')}
+            className="px-6 pt-3"
+          />
+        )
       )}
 
       <div className="mt-4">
@@ -367,29 +418,35 @@ export function ObservationReport() {
               {t('report.composition')}
             </h3>
             <div className="mt-3">
-              <AssetTreemap
-                items={treemapItems}
-                fmt={(v, d) => money.fmtAt(v, current.stocksEff ?? period, d)}
-                onPick={(asset) => {
-                  const r = current.stocks.find((s) => s.asset === asset)
-                  if (!r) return
-                  openDossier({
-                    title: `${ASSET_LABELS[asset]} — ${master?.name ?? r.country}`,
-                    subtitle: `BASIS ${basis.toUpperCase()} · ${r.period}`,
-                    value_usd: r.value_usd,
-                    grade: r.confidence_grade,
-                    method: r.estimate_method,
-                    lower_bound: r.lower_bound,
-                    upper_bound: r.upper_bound,
-                    effective_date: r.effective_date,
-                    source_ids: [r.source_id],
-                    context: [
-                      ['Measure', 'stock'],
-                      ...money.fxRows(r.value_usd, r.period),
-                    ],
-                  })
-                }}
-              />
+              <ChartBoundary>
+                <Suspense fallback={<ObservationLoader variant="compact" />}>
+                  <AssetTreemap
+                    items={treemapItems}
+                    fmt={(v, d) =>
+                      money.fmtAt(v, current.stocksEff ?? period, d)
+                    }
+                    onPick={(asset) => {
+                      const r = current.stocks.find((s) => s.asset === asset)
+                      if (!r) return
+                      openDossier({
+                        title: `${ASSET_LABELS[asset]} — ${master?.name ?? r.country}`,
+                        subtitle: `BASIS ${basis.toUpperCase()} · ${r.period}`,
+                        value_usd: r.value_usd,
+                        grade: r.confidence_grade,
+                        method: r.estimate_method,
+                        lower_bound: r.lower_bound,
+                        upper_bound: r.upper_bound,
+                        effective_date: r.effective_date,
+                        source_ids: [r.source_id],
+                        context: [
+                          ['Measure', 'stock'],
+                          ...money.fxRows(r.value_usd, r.period),
+                        ],
+                      })
+                    }}
+                  />
+                </Suspense>
+              </ChartBoundary>
             </div>
           </section>
         ) : (
