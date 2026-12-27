@@ -1,0 +1,66 @@
+src/lib/browserData.ts
+  s_ba5f505410ccb6::t_1a26c9f5af37e7 1-5,7,11,13-16,19,24-25,27,33-34,40-43,57-61,69-70,109-115
+  s_ba5f505410ccb6::t_a13737b918dca2 6,8-10,12,17-18,20-23,26,28-32,35-39,44-56,62-68,71-108
+README.md
+  s_ba5f505410ccb6::t_aed50708f6c205 96-98,105-110,342-343
+package.json
+  s_ba5f505410ccb6::t_1a26c9f5af37e7 8
+  s_ba5f505410ccb6::t_5c91bc89b84bd3 22
+src/lib/dataClient.test.ts
+  s_ba5f505410ccb6::t_9f67783cf4a0bb 269-284,286-293,298-300,302-306,308-314,320-321,325-335,337-343,346-347,349-361,364-369,371-414
+  s_ba5f505410ccb6::t_2e242a05725b7b 285,294-297,301,307,315-319,322-324,336,344-345,348,362-363,370
+src/types/data.ts
+  s_ba5f505410ccb6::t_1a26c9f5af37e7 150-156
+src/lib/dataClient.ts
+  s_ba5f505410ccb6::t_c4aed01d4d51bc 33-34,36,38,66,68,73-78,90,138-139,199-201,252-257,260-264,268,270-287,289-292,294-298,300-301,303,305-324
+  s_ba5f505410ccb6::t_8251dedbb1fa98 8,35,37,67,258-259,265-267,269,288,293,299,302,304
+src/components/ObservationReport.tsx
+  s_ba5f505410ccb6::t_c4aed01d4d51bc 7,12-13,43,92,114,116,121-124,135,137,272,439-453,455-482,498-501,510,516
+  s_ba5f505410ccb6::t_26644f1eaca9ee 5,136,273-274,434,483-497,502-504,509
+scripts/build/browser-data.ts
+  s_ba5f505410ccb6::t_1a26c9f5af37e7 1-8,10,12-29,31-32,34-46,48-50,52-68,70-71
+  s_ba5f505410ccb6::t_6a70302d236576 9,11,30,33,47,51,69
+src/lib/reportFlows.ts
+  s_ba5f505410ccb6::t_c4aed01d4d51bc 1-24
+  s_ba5f505410ccb6::t_dd7f50b791017d 25-39
+src/lib/reportFlows.test.ts
+  s_ba5f505410ccb6::t_c4aed01d4d51bc 1-18
+  s_ba5f505410ccb6::t_da626aa676ec06 19-30
+src/main.tsx
+  s_ba5f505410ccb6::t_c4aed01d4d51bc 10,18-22,25,27-29,31-34
+  s_ba5f505410ccb6::t_4bdaa7f61f5e68 35-43
+.github/workflows/ci.yml
+  s_ba5f505410ccb6::t_ffbbd13ed698f6 26
+scripts/check/browser-data.ts
+  s_ba5f505410ccb6::t_169eeafb469f85 1-91
+src/App.tsx
+  s_ba5f505410ccb6::t_da8c4736af52d4 10,17-28,34-37,39-45,55
+src/components/InstrumentCluster.tsx
+  s_ba5f505410ccb6::t_f9f3bbe863b2bf 4-5,80-83,145-146,148,150-152,154,158,161-163,174-176,181-186
+src/features/map/MapCanvas.tsx
+  s_ba5f505410ccb6::t_3ebd532277588d 17,204-222,240-249,352,354-357,392,402,418-419,441,675
+src/features/map/arcs.test.ts
+  s_ba5f505410ccb6::t_36b16e996d7dcb 1-54
+src/features/map/arcs.ts
+  s_ba5f505410ccb6::t_1edecb2dd9416a 135-136,146-151
+src/lib/money.ts
+  s_ba5f505410ccb6::t_5a4e02243a4a66 22,38-42,117-119,138-142,144-147,149,151-153,156,161-167
+vite.config.ts
+  s_ba5f505410ccb6::t_82b51ad93a3db7 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "5e82ae8f294c0cc5ea450052c848f1c4c3614210",
+  "prompts": {},
+  "sessions": {
+    "s_ba5f505410ccb6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b6df-043c-72e1-82fe-f52aaee021ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "64etuor <130260521+64etuor@users.noreply.github.com>"
+    }
+  }
+}
