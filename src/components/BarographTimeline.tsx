@@ -83,6 +83,7 @@ export function BarographTimeline() {
         (reportOpen ? 'right-[420px]' : 'right-0')
       }
     >
+      <span className="readout absolute -top-5 left-6 hidden text-[10px] uppercase tracking-widest text-paper-dim lg:block">{t('desk.timeline')}</span>
       <div className="relative h-16 border-t border-paper/10">
         {/* area silhouette — global gross cross-border flow per quarter */}
         <svg

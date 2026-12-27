@@ -9,9 +9,13 @@ import type {
 } from '../../types/data'
 import type { CountryReading } from './aggregate'
 import { countryOverview } from './overview'
+import { MarketDesk } from './MarketDesk'
+import type { MarketRow } from './market'
 import './overview.css'
 
 interface Props {
+  available: PeriodKey[]
+  records: MarketRow[]
   embed: boolean
   measure: MeasureType
   basis: Basis
@@ -25,6 +29,8 @@ interface Props {
 }
 
 export function GlobeOverview({
+  records,
+  available,
   embed,
   measure,
   basis,
@@ -51,15 +57,27 @@ export function GlobeOverview({
     return c && /^[A-Z]{2}$/.test(c.iso2) ? names.of(c.iso2) : (c?.name ?? code)
   }
   const flow = measure === 'flow'
+  if (!embed)
+    return (
+      <MarketDesk
+        measure={measure}
+        basis={basis}
+        period={period}
+        available={available}
+        records={records}
+        leaders={leaders}
+        count={readings.size}
+        name={countryName}
+        choose={(iso) => onSelect(countries.get(iso) ?? null)}
+        routes={routes}
+        routePeriod={routePeriod}
+      />
+    )
   return (
-    <section
-      className={embed ? 'globe-stats embedded' : 'globe-stats standard'}
-    >
-      {embed && (
-        <h1 className="font-display">
-          Capital <i>Atlas</i>
-        </h1>
-      )}
+    <section className="globe-stats embedded">
+      <h1 className="font-display">
+        Capital <i>Atlas</i>
+      </h1>
       <div className="globe-total">
         <p className="stat-label">
           {t('overview.' + (measure === 'stock' ? basis : measure))}
@@ -105,7 +123,7 @@ export function GlobeOverview({
           })}
         </div>
       )}
-      {embed && routes.length > 0 && (
+      {routes.length > 0 && (
         <div className="route-rank">
           <p className="stat-label">
             {t(flow ? 'overview.changes' : 'overview.positions')}
@@ -123,43 +141,40 @@ export function GlobeOverview({
           ))}
         </div>
       )}
-      {embed && (
-        <div className="map-key">
-          {flow && (
-            <div className="net-leaders">
-              {[inflow, outflow].map(
-                (row, i) =>
-                  row && (
-                    <div key={row.iso3}>
-                      <p className="stat-label">
-                        {t(i ? 'overview.outflow' : 'overview.inflow')} ·{' '}
-                        {period}
-                      </p>
-                      <p className="flex justify-between">
-                        <span className="country-name">
-                          {countryName(row.iso3)}
-                        </span>
-                        <span
-                          className={
-                            i ? 'readout text-flow-out' : 'readout text-flow-in'
-                          }
-                        >
-                          {formatUsdNet(row.net ?? 0)}
-                        </span>
-                      </p>
-                    </div>
-                  ),
-              )}
-            </div>
-          )}
-          <p className="stat-label">{t('overview.scale')}</p>
-          <div className="scale-strip" />
-          <div className="flex justify-between">
-            <span>{t('overview.low')}</span>
-            <span>{t('overview.high')}</span>
+      <div className="map-key">
+        {flow && (
+          <div className="net-leaders">
+            {[inflow, outflow].map(
+              (row, i) =>
+                row && (
+                  <div key={row.iso3}>
+                    <p className="stat-label">
+                      {t(i ? 'overview.outflow' : 'overview.inflow')} · {period}
+                    </p>
+                    <p className="flex justify-between">
+                      <span className="country-name">
+                        {countryName(row.iso3)}
+                      </span>
+                      <span
+                        className={
+                          i ? 'readout text-flow-out' : 'readout text-flow-in'
+                        }
+                      >
+                        {formatUsdNet(row.net ?? 0)}
+                      </span>
+                    </p>
+                  </div>
+                ),
+            )}
           </div>
+        )}
+        <p className="stat-label">{t('overview.scale')}</p>
+        <div className="scale-strip" />
+        <div className="flex justify-between">
+          <span>{t('overview.low')}</span>
+          <span>{t('overview.high')}</span>
         </div>
-      )}
+      </div>
     </section>
   )
 }

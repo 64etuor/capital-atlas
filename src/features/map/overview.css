@@ -9,10 +9,6 @@
   color: var(--atlas-paper);
   text-shadow: 0 1px 4px var(--atlas-ink-0);
 }
-.globe-stats.standard {
-  --edge: 24px;
-  --rail: 205px;
-}
 .globe-stats h1,
 .globe-total,
 .country-rank,
@@ -130,40 +126,14 @@
     var(--pressure-4)
   );
 }
-.standard .globe-total {
-  top: 165px;
-}
-.standard .country-rank {
-  top: 285px;
-  bottom: auto;
-}
 @media (max-height: 660px) {
   .country-rank button:nth-child(n + 5) {
-    display: none;
-  }
-  .standard .country-rank {
     display: none;
   }
 }
 @media (max-height: 500px) {
   .country-rank,
   .map-key {
-    display: none;
-  }
-  .standard .globe-total {
-    display: none;
-  }
-}
-@media (max-width: 960px) {
-  .standard .country-rank {
-    display: none;
-  }
-  .standard .globe-total {
-    width: 175px;
-  }
-}
-@media (max-width: 800px) {
-  .standard {
     display: none;
   }
 }

@@ -1,4 +1,29 @@
 {
+  "deskAssets": {
+    "deposits": "예금",
+    "loans": "대출",
+    "debt_securities": "채무증권",
+    "listed_equity": "상장주식",
+    "unlisted_equity_fdi": "직접투자·비상장주식",
+    "funds": "펀드",
+    "reserves_gold": "준비자산·금",
+    "residential_property": "주거용 부동산",
+    "commodities": "원자재",
+    "crypto": "가상자산"
+  },
+  "desk": {
+    "carried": "직전 관측값 이월 · 전체의 {{share}}",
+    "matched": "{{period}} 대비 · 공통 항목 {{n}}/{{all}}",
+    "noMatch": "비교 가능한 기준값 없음",
+    "weight": "상위 5개 · 비중",
+    "coverage": "금액 기준 자료 구성",
+    "obsOnly": "관측치만",
+    "showAll": "추정치 포함",
+    "observed": "관측",
+    "estimated": "추정",
+    "mix": "자산군 구성",
+    "timeline": "거래 절댓값 합계 · IMF BOP"
+  },
   "overview": {
     "owner": "해외 금융자산 잔액",
     "issuer": "대외 금융부채 잔액",

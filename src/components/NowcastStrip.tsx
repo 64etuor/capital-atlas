@@ -72,7 +72,7 @@ export function NowcastStrip() {
     <aside
       aria-live="polite"
       aria-label={t('nowcast.aria')}
-      className="absolute left-1/2 top-6 z-[12] w-[min(540px,44vw)] -translate-x-1/2 border-y border-paper/10 bg-ink-0/55 px-3 py-1"
+      className="absolute left-1/2 top-6 max-[780px]:left-auto max-[780px]:right-3 max-[780px]:translate-x-0 max-[780px]:w-[max(120px,calc(100vw-244px))] max-[480px]:hidden z-[12] w-[min(540px,44vw)] -translate-x-1/2 border-y border-paper/10 bg-ink-0/55 px-3 py-1"
     >
       {reading ? (
         <button

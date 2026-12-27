@@ -1,4 +1,29 @@
 {
+  "deskAssets": {
+    "deposits": "Deposits",
+    "loans": "Loans",
+    "debt_securities": "Debt securities",
+    "listed_equity": "Listed equity",
+    "unlisted_equity_fdi": "FDI & unlisted equity",
+    "funds": "Funds",
+    "reserves_gold": "Reserves & gold",
+    "residential_property": "Housing",
+    "commodities": "Commodities",
+    "crypto": "Crypto"
+  },
+  "desk": {
+    "carried": "Last observation carried forward · {{share}} of total",
+    "matched": "vs {{period}} · {{n}}/{{all}} matched items",
+    "noMatch": "No comparable baseline",
+    "weight": "Top 5 · Weight",
+    "coverage": "Data quality · USD",
+    "obsOnly": "Observed only",
+    "showAll": "Include estimates",
+    "observed": "Observed",
+    "estimated": "Estimated",
+    "mix": "Asset mix",
+    "timeline": "Gross flows · IMF BOP"
+  },
   "overview": {
     "owner": "Foreign assets",
     "issuer": "External liabilities",

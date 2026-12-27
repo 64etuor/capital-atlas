@@ -40,6 +40,7 @@ import { ARC_LOOP, buildArcs, type FlowArc, type GradeClass } from './arcs'
 import { lerpRgb, pressureColor, rgbVar } from '../../lib/tokens'
 import { formatUsd, formatUsdNet } from '../../lib/format'
 import { ObservationLoader } from '../../components/ObservationLoader'
+import type { MarketRow } from './market'
 import { GlobeOverview } from './GlobeOverview'
 import { routeOverview } from './overview'
 import { isMapSyncing } from './loading'
@@ -60,6 +61,18 @@ const INITIAL_VIEW: GlobeViewState = {
   zoom: 1.42,
   minZoom: 0.3,
   maxZoom: 4,
+}
+
+function deskZoom() {
+  const width = window.innerWidth
+  const space = width < 780 ? width - 120 : width - (width <= 1000 ? 584 : 678)
+  return Math.max(
+    INITIAL_VIEW.minZoom ?? 0.3,
+    Math.min(
+      INITIAL_VIEW.zoom,
+      Math.log2(Math.max(1, Math.min(space, window.innerHeight - 200)) / 155),
+    ),
+  )
 }
 
 const REDUCED_MOTION =
@@ -110,6 +123,7 @@ interface BaseData {
 }
 
 interface ChoroState {
+  records: MarketRow[]
   key: string
   readings: Map<string, CountryReading>
   scale: (v: number) => number
@@ -167,7 +181,7 @@ export function MapCanvas({
             Math.log2(Math.min(window.innerWidth, window.innerHeight) / 205),
           ),
         }
-      : INITIAL_VIEW,
+      : { ...INITIAL_VIEW, zoom: deskZoom() },
   )
   const [clockMs, setClockMs] = useState(0)
   const [base, setBase] = useState<BaseData | null>(null)
@@ -177,6 +191,17 @@ export function MapCanvas({
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const interactedRef = useRef(false)
+  useEffect(() => {
+    if (embed) return
+    const resize = () => {
+      if (interactedRef.current || useViewStore.getState().selectedCountry)
+        return
+      const zoom = deskZoom()
+      setViewState((v) => ({ ...v, zoom }))
+    }
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [embed])
   const clockRef = useRef(0)
   const [seqStart, setSeqStart] = useState<number | null>(null)
 
@@ -213,6 +238,7 @@ export function MapCanvas({
       if (alive) setChoro({ key: choroKey, ...s })
     }
     const empty = {
+      records: [],
       readings: new Map<string, CountryReading>(),
       scale: () => 0,
     }
@@ -231,6 +257,7 @@ export function MapCanvas({
         const file = await getStocks(basis, eff)
         const readings = summarizeStocks(file.records, includeEstimates)
         commit({
+          records: file.records,
           readings,
           scale: logScale([...readings.values()].map((r) => r.value)),
           effPeriod: eff,
@@ -246,6 +273,7 @@ export function MapCanvas({
       const file = await getFlowsCountry(eff)
       const readings = summarizeFlows(file.records, measure, includeEstimates)
       commit({
+        records: file.records,
         readings,
         scale: logScale([...readings.values()].map((r) => r.value)),
         effPeriod: eff,
@@ -288,7 +316,7 @@ export function MapCanvas({
         includeEstimates,
       })
       const routes =
-        embed && (measure === 'flow' || measure === 'stock')
+        measure === 'flow' || measure === 'stock'
           ? routeOverview(
               file.records,
               measure,
@@ -311,7 +339,6 @@ export function MapCanvas({
     measure,
     includeEstimates,
     arcKey,
-    embed,
     autoplay,
   ])
 
@@ -659,6 +686,12 @@ export function MapCanvas({
             measure={measure}
             basis={basis}
             period={choro.effPeriod}
+            records={choro.records}
+            available={
+              measure === 'stock'
+                ? base.index.periods[`stocks_${basis}`]
+                : base.index.periods.flows_country
+            }
             readings={choro.readings}
             countries={base.countries}
             selected={selectedCountry}
