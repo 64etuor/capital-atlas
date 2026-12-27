@@ -1,4 +1,21 @@
 {
+  "overview": {
+    "owner": "해외 금융자산 잔액",
+    "issuer": "대외 금융부채 잔액",
+    "location": "소재지별 잔액",
+    "flow": "국경 간 거래 절댓값 합계",
+    "valuation": "평가 변동 절댓값 합계",
+    "coverage": "{{n}}개 경제권",
+    "leaders": "규모 상위 경제권",
+    "changes": "주요 잔액 변화 추정치",
+    "positions": "주요 투자 잔액",
+    "direction": "보유국 → 발행국",
+    "inflow": "최대 순유입",
+    "outflow": "최대 순유출",
+    "scale": "국가별 규모 · 로그 척도",
+    "low": "작음",
+    "high": "큼"
+  },
   "map": {
     "bilateral": "양자 경로",
     "estimatedChange": "잔액 변화 추정치 · 실제 거래 관측값 아님",

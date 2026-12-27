@@ -1,4 +1,21 @@
 {
+  "overview": {
+    "owner": "Foreign assets",
+    "issuer": "External liabilities",
+    "location": "Positions by location",
+    "flow": "Gross cross-border flows",
+    "valuation": "Gross valuation changes",
+    "coverage": "{{n}} economies",
+    "leaders": "Leading economies",
+    "changes": "Est. position changes",
+    "positions": "Largest positions",
+    "direction": "Holder → Issuer",
+    "inflow": "Top net inflow",
+    "outflow": "Top net outflow",
+    "scale": "Magnitude · log scale",
+    "low": "Low",
+    "high": "High"
+  },
   "map": {
     "bilateral": "Bilateral routes",
     "estimatedChange": "Estimated position change · not observed transactions",

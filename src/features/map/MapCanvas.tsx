@@ -40,6 +40,8 @@ import { ARC_LOOP, buildArcs, type FlowArc, type GradeClass } from './arcs'
 import { lerpRgb, pressureColor, rgbVar } from '../../lib/tokens'
 import { formatUsd, formatUsdNet } from '../../lib/format'
 import { ObservationLoader } from '../../components/ObservationLoader'
+import { GlobeOverview } from './GlobeOverview'
+import { routeOverview } from './overview'
 import { isMapSyncing } from './loading'
 
 /**
@@ -117,6 +119,7 @@ interface ChoroState {
 
 interface ArcState {
   key: string
+  routes: [string, number][]
   arcs: FlowArc[]
   effPeriod: PeriodKey | null
 }
@@ -146,6 +149,7 @@ export function MapCanvas({
 }) {
   const { t } = useTranslation()
   const still = REDUCED_MOTION && !autoplay
+  const appView = useViewStore((s) => s.appView)
   const basis = useViewStore((s) => s.basis)
   const measure = useViewStore((s) => s.measure)
   const includeEstimates = useViewStore((s) => s.includeEstimates)
@@ -272,7 +276,8 @@ export function MapCanvas({
             : null
           : nearest && { period: nearest, ...(await getBilateral(nearest)) }
       if (!file) {
-        if (alive) setArcState({ key: arcKey, arcs: [], effPeriod: null })
+        if (alive)
+          setArcState({ key: arcKey, routes: [], arcs: [], effPeriod: null })
         return
       }
       if (!alive) return
@@ -282,7 +287,16 @@ export function MapCanvas({
         continuous: autoplay,
         includeEstimates,
       })
-      setArcState({ key: arcKey, arcs, effPeriod: file.period })
+      const routes =
+        embed && (measure === 'flow' || measure === 'stock')
+          ? routeOverview(
+              file.records,
+              measure,
+              selectedCountry,
+              includeEstimates,
+            )
+          : []
+      setArcState({ key: arcKey, routes, arcs, effPeriod: file.period })
     }
     load().catch((err: unknown) => {
       if (alive) setLoadError(String(err))
@@ -297,6 +311,7 @@ export function MapCanvas({
     measure,
     includeEstimates,
     arcKey,
+    embed,
     autoplay,
   ])
 
@@ -633,6 +648,28 @@ export function MapCanvas({
       {syncing && !loadError && (
         <ObservationLoader className="pointer-events-none absolute inset-0 z-10 bg-ink-0/45" />
       )}
+
+      {appView === 'globe' &&
+        (embed || !selectedCountry) &&
+        ready &&
+        choro.key === choroKey &&
+        choro.effPeriod && (
+          <GlobeOverview
+            embed={embed}
+            measure={measure}
+            basis={basis}
+            period={choro.effPeriod}
+            readings={choro.readings}
+            countries={base.countries}
+            selected={selectedCountry}
+            routes={arcState?.key === arcKey ? arcState.routes : []}
+            routePeriod={arcState?.effPeriod ?? null}
+            onSelect={(country) => {
+              selectCountry(country?.iso3 ?? null)
+              if (country) flyTo(country)
+            }}
+          />
+        )}
 
       {/* honesty chips — nearest-shard + sync state (instrument language) */}
       <div
