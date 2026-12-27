@@ -19,14 +19,21 @@ const isLocale = (v: unknown): v is Locale => v === 'en' || v === 'ko'
 export function detectLocale(): Locale {
   const url = new URLSearchParams(window.location.search).get('lang')
   if (isLocale(url)) return url
-  const stored = localStorage.getItem(STORAGE_KEY)
-  if (isLocale(stored)) return stored
-  return 'en'
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    return isLocale(stored) ? stored : 'en'
+  } catch {
+    return 'en'
+  }
 }
 
 export function applyLocale(locale: Locale): void {
   void i18n.changeLanguage(locale)
-  localStorage.setItem(STORAGE_KEY, locale)
+  try {
+    localStorage.setItem(STORAGE_KEY, locale)
+  } catch {
+    // Third-party frames can render without storage access.
+  }
   document.documentElement.lang = locale
 }
 

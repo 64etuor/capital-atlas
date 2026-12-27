@@ -1,7 +1,7 @@
 /** URL 딥링크 직렬화 계약 (P2-9) — 검증 실패 값 드랍, 기본값 생략, 왕복. */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { initPeriods } from './periods'
-import { parseUrlState, serializeUrlState } from './urlState'
+import { entryOptions, parseUrlState, serializeUrlState } from './urlState'
 
 beforeAll(() => {
   initPeriods('2026-Q1')
@@ -68,5 +68,32 @@ describe('serializeUrlState', () => {
       curr: 'lcu',
       lang: 'ko',
     })
+  })
+})
+
+describe('portfolio entry', () => {
+  it('opts in only with the specified values', () => {
+    expect(entryOptions('?tutorial=1&embed=0&autoplay=yes')).toEqual({
+      skipTutorial: false,
+      embed: false,
+      autoplay: false,
+    })
+    expect(entryOptions('?tutorial=0')).toEqual({
+      skipTutorial: true,
+      embed: false,
+      autoplay: false,
+    })
+    expect(entryOptions('?embed=1&autoplay=1')).toEqual({
+      skipTutorial: true,
+      embed: true,
+      autoplay: true,
+    })
+  })
+
+  it('keeps entry options when changing and resetting the instrument state', () => {
+    const entry = '?tutorial=0&embed=1&autoplay=1'
+    const changed = serializeUrlState({ ...DEFAULTS, measure: 'flow' }, entry)
+    expect(changed).toBe(entry + '&measure=flow')
+    expect(serializeUrlState(DEFAULTS, changed)).toBe(entry)
   })
 })

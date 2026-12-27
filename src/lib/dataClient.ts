@@ -217,3 +217,20 @@ export function nearestAvailable(
   }
   return best
 }
+
+/** Bilateral shards may contain only positions. The flow tag denotes an
+ * estimated change in positions, never a transaction or a stock level. */
+export async function latestBilateralChange(
+  available: readonly PeriodKey[],
+  target: PeriodKey,
+  active: () => boolean = () => true,
+) {
+  for (let i = available.length - 1; i >= 0 && active(); i--) {
+    const period = available[i]
+    if (period > target) continue
+    const { records } = await getBilateral(period)
+    const changes = records.filter((r) => r.measure === 'flow')
+    if (changes.length) return { period, records: changes }
+  }
+  return null
+}

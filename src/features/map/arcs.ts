@@ -63,10 +63,7 @@ function greatCirclePath(
 ): { path: [number, number, number][]; fracs: number[] } | null {
   const a = toVec(from)
   const b = toVec(to)
-  const dot = Math.min(
-    Math.max(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1),
-    1,
-  )
+  const dot = Math.min(Math.max(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1), 1)
   const ω = Math.acos(dot)
   if (ω < 1e-6) return null
   const sinω = Math.sin(ω)
@@ -102,6 +99,7 @@ export interface BuildArcsOptions {
   /** true → use PIP/DIP/BIS positions; false → PIP-derived position changes (grade D) */
   useStockMeasure: boolean
   includeEstimates: boolean
+  continuous?: boolean
   capGlobal?: number
   capSelected?: number
 }
@@ -113,6 +111,7 @@ export function buildArcs(
     selected,
     useStockMeasure,
     includeEstimates,
+    continuous = false,
     capGlobal = 420,
     capSelected = 220,
   }: BuildArcsOptions,
@@ -151,11 +150,13 @@ export function buildArcs(
     const duration = ARC_LOOP * (0.85 - 0.45 * intensity) // bigger → faster
     const copies = cls === 'obs' ? 2 : 1 // continuous stream needs overlap
 
-    // keep timestamps within [0, ARC_LOOP] so heads always fire each loop
-    const phaseRoom = Math.max(ARC_LOOP - duration, 0.01)
+    // Autoplay spreads starts across the full loop and carries over the previous cycle.
+    const phaseRoom = continuous
+      ? ARC_LOOP
+      : Math.max(ARC_LOOP - duration, 0.01)
     for (let c = 0; c < copies; c += 1) {
       const phase = ((hash01(key) + c / copies) % 1) * phaseRoom
-      arcs.push({
+      const arc: FlowArc = {
         key: c === 0 ? key : `${key}~${c}`,
         path: gc.path,
         timestamps: gc.fracs.map((f) => phase + f * duration),
@@ -163,7 +164,15 @@ export function buildArcs(
         intensity,
         inbound: selected ? toIso === selected : true,
         record: r,
-      })
+      }
+      arcs.push(arc)
+      if (continuous) {
+        arcs.push({
+          ...arc,
+          key: arc.key + '~previous',
+          timestamps: arc.timestamps.map((time) => time - ARC_LOOP),
+        })
+      }
     }
   }
   return arcs

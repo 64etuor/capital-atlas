@@ -22,20 +22,20 @@ const STEPS: readonly Step[] = [
   { key: 's4', target: null },
 ]
 
-export function TutorialOverlay() {
+export function TutorialOverlay({ skipAuto }: { skipAuto: boolean }) {
   const open = useViewStore((s) => s.tutorialOpen)
 
   // 첫 방문 1회 자동 노출 — 로드 시퀀스(§4 ~1.6s) 뒤에
   useEffect(() => {
-    if (localStorage.getItem(SEEN_KEY)) return
+    if (skipAuto || localStorage.getItem(SEEN_KEY)) return
     const timer = setTimeout(() => {
       useViewStore.getState().setTutorialOpen(true)
     }, 1_800)
     return () => clearTimeout(timer)
-  }, [])
+  }, [skipAuto])
 
   if (!open) return null
-  return <TutorialSheet />
+  return <TutorialSheet remember={!skipAuto} />
 }
 
 interface Rect {
@@ -58,7 +58,7 @@ const measureTarget = (selector: string | null): Rect | null => {
   }
 }
 
-function TutorialSheet() {
+function TutorialSheet({ remember }: { remember: boolean }) {
   const { t } = useTranslation()
   const [step, setStep] = useState(0)
   // 초기 rect는 렌더 전에 동기 측정 — effect-내 동기 setState 회피
@@ -74,7 +74,7 @@ function TutorialSheet() {
   }, [step])
 
   const close = () => {
-    localStorage.setItem(SEEN_KEY, '1')
+    if (remember) localStorage.setItem(SEEN_KEY, '1')
     useViewStore.getState().setTutorialOpen(false)
   }
   const goto = (n: number) => {
@@ -90,12 +90,12 @@ function TutorialSheet() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (useViewStore.getState().paletteOpen) return
-      localStorage.setItem(SEEN_KEY, '1')
+      if (remember) localStorage.setItem(SEEN_KEY, '1')
       useViewStore.getState().setTutorialOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [remember])
 
   const scrim = 'absolute bg-ink-0/80'
   const current = STEPS[step]
@@ -146,7 +146,12 @@ function TutorialSheet() {
           />
           <div
             className={scrim}
-            style={{ top: rect.top + rect.height, left: 0, right: 0, bottom: 0 }}
+            style={{
+              top: rect.top + rect.height,
+              left: 0,
+              right: 0,
+              bottom: 0,
+            }}
           />
           <div
             aria-hidden="true"
@@ -190,7 +195,9 @@ function TutorialSheet() {
               onClick={next}
               className="dial-label text-flow-in transition-colors duration-140 hover:text-paper"
             >
-              {step >= STEPS.length - 1 ? t('tutorial.done') : t('tutorial.next')}
+              {step >= STEPS.length - 1
+                ? t('tutorial.done')
+                : t('tutorial.next')}
             </button>
           </span>
         </div>

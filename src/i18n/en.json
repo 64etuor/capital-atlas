@@ -1,4 +1,9 @@
 {
+  "map": {
+    "bilateral": "Bilateral routes",
+    "estimatedChange": "Estimated position change · not observed transactions",
+    "noChange": "No matching changes"
+  },
   "common": {
     "close": "Close",
     "preparing": "PREPARING OBSERVATION",

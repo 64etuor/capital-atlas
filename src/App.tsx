@@ -10,11 +10,19 @@ import { SynopticView } from './features/synoptic/SynopticView'
 import { StationView } from './features/station/StationView'
 import { dataVintageDate } from './lib/periods'
 import { NowcastStrip } from './components/NowcastStrip'
+import { entryOptions } from './lib/urlState'
 
 function App() {
+  const { embed, autoplay, skipTutorial } = entryOptions(window.location.search)
+  const globe = <MapCanvas embed={embed} autoplay={autoplay} />
+  if (embed)
+    return (
+      <div className="atlas-grain relative h-full overflow-hidden">{globe}</div>
+    )
+
   return (
     <div className="atlas-grain relative h-full overflow-hidden">
-      <MapCanvas />
+      {globe}
       <SynopticView />
       <StationView />
       <NowcastStrip />
@@ -25,7 +33,7 @@ function App() {
       <BarographTimeline />
       <ObservationReport />
       <LineageDossier />
-      <TutorialOverlay />
+      <TutorialOverlay skipAuto={skipTutorial} />
       <CommandPalette />
     </div>
   )

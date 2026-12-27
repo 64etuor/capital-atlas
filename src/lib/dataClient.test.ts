@@ -231,3 +231,38 @@ describe('nearestAvailable — sparse shard resolution', () => {
     expect(client.nearestAvailable(available, q('2030-Q1'))).toBe('2022-Q4')
   })
 })
+
+describe('latestBilateralChange', () => {
+  const quarters = ['2025-Q1', '2025-Q2', '2025-Q3', '2025-Q4'].map(q)
+  const stock = { measure: 'stock' }
+  const change = { measure: 'flow', confidence_grade: 'D' }
+
+  it('skips future, empty and position-only shards and returns only changes', async () => {
+    const client = await freshClient()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(okJson({ records: [] }))
+      .mockResolvedValueOnce(okJson({ records: [stock] }))
+      .mockResolvedValueOnce(okJson({ records: [stock, change] }))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await client.latestBilateralChange(quarters, quarters[2])).toEqual({
+      period: quarters[0],
+      records: [change],
+    })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(
+      quarters
+        .slice(0, 3)
+        .reverse()
+        .map((p) => `/data/flows_bilateral/${p}.json`),
+    )
+  })
+
+  it('returns no data if only positions exist', async () => {
+    const client = await freshClient()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(okJson({ records: [stock] })),
+    )
+    expect(await client.latestBilateralChange(quarters, quarters[1])).toBeNull()
+  })
+})

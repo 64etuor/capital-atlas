@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import {
   DeckGL,
@@ -14,6 +15,7 @@ import { useViewStore } from '../../store/viewStore'
 import { periodFromIndex } from '../../lib/periods'
 import {
   getBilateral,
+  latestBilateralChange,
   getCountries,
   getFlowsCountry,
   getGeometry,
@@ -135,7 +137,15 @@ const TRIP_CLASSES: Record<
   model: { trail: 0.075 * ARC_LOOP, alpha: 150, widthMul: 0.8, dim: 0.6 },
 }
 
-export function MapCanvas() {
+export function MapCanvas({
+  embed,
+  autoplay,
+}: {
+  embed: boolean
+  autoplay: boolean
+}) {
+  const { t } = useTranslation()
+  const still = REDUCED_MOTION && !autoplay
   const basis = useViewStore((s) => s.basis)
   const measure = useViewStore((s) => s.measure)
   const includeEstimates = useViewStore((s) => s.includeEstimates)
@@ -143,7 +153,18 @@ export function MapCanvas() {
   const selectedCountry = useViewStore((s) => s.selectedCountry)
   const selectCountry = useViewStore((s) => s.selectCountry)
 
-  const [viewState, setViewState] = useState<GlobeViewState>(INITIAL_VIEW)
+  const [viewState, setViewState] = useState<GlobeViewState>(() =>
+    embed
+      ? {
+          ...INITIAL_VIEW,
+          minZoom: -2,
+          zoom: Math.min(
+            2.5,
+            Math.log2(Math.min(window.innerWidth, window.innerHeight) / 205),
+          ),
+        }
+      : INITIAL_VIEW,
+  )
   const [clockMs, setClockMs] = useState(0)
   const [base, setBase] = useState<BaseData | null>(null)
   const [choro, setChoro] = useState<ChoroState | null>(null)
@@ -241,19 +262,27 @@ export function MapCanvas() {
     let alive = true
     const data = base
     async function load() {
-      const eff = nearestAvailable(data.index.periods.flows_bilateral, period)
-      if (!eff) {
+      const periods = data.index.periods.flows_bilateral
+      const nearest = nearestAvailable(periods, period)
+      // All bilateral changes are estimates. Never relax OBS or substitute positions.
+      const file =
+        measure === 'flow'
+          ? includeEstimates
+            ? await latestBilateralChange(periods, period, () => alive)
+            : null
+          : nearest && { period: nearest, ...(await getBilateral(nearest)) }
+      if (!file) {
         if (alive) setArcState({ key: arcKey, arcs: [], effPeriod: null })
         return
       }
-      const file = await getBilateral(eff)
       if (!alive) return
       const arcs = buildArcs(file.records, data.countries, {
         selected: selectedCountry,
         useStockMeasure: measure === 'stock',
+        continuous: autoplay,
         includeEstimates,
       })
-      setArcState({ key: arcKey, arcs, effPeriod: eff })
+      setArcState({ key: arcKey, arcs, effPeriod: file.period })
     }
     load().catch((err: unknown) => {
       if (alive) setLoadError(String(err))
@@ -261,21 +290,46 @@ export function MapCanvas() {
     return () => {
       alive = false
     }
-  }, [base, period, selectedCountry, measure, includeEstimates, arcKey])
+  }, [
+    base,
+    period,
+    selectedCountry,
+    measure,
+    includeEstimates,
+    arcKey,
+    autoplay,
+  ])
 
   // ── clock: particles + idle rotation (§1.3 — the map never freezes) ─────
   useEffect(() => {
-    if (REDUCED_MOTION) return
+    if (still) return
+    const stopRotation = () => {
+      interactedRef.current = true
+    }
+    const inputs = ['pointerdown', 'wheel', 'keydown']
+    if (autoplay) {
+      for (const event of inputs)
+        window.addEventListener(event, stopRotation, {
+          capture: true,
+          passive: true,
+        })
+    }
     let raf = 0
     const t0 = performance.now()
     const tick = (now: number) => {
       const t = now - t0
+      const step = autoplay
+        ? Math.min(100, t - clockRef.current) * 0.0015
+        : 0.0115
       clockRef.current = t
       setClockMs(t)
-      if (!interactedRef.current && !useViewStore.getState().selectedCountry) {
+      if (
+        !interactedRef.current &&
+        (autoplay || !useViewStore.getState().selectedCountry)
+      ) {
         setViewState((vs) => ({
           ...vs,
-          longitude: ((vs.longitude + 0.0115 + 540) % 360) - 180,
+          longitude: ((vs.longitude + step + 540) % 360) - 180,
           transitionDuration: 0,
           transitionInterpolator: undefined,
         }))
@@ -283,8 +337,12 @@ export function MapCanvas() {
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [])
+    return () => {
+      cancelAnimationFrame(raf)
+      for (const event of inputs)
+        window.removeEventListener(event, stopRotation, true)
+    }
+  }, [autoplay, still])
 
   // camera glide to a picked country (called from the click handler)
   const flyTo = (c: CountryMaster) => {
@@ -309,7 +367,7 @@ export function MapCanvas() {
 
   const seqElapsed = ready && seqStart !== null ? clockMs - seqStart : 0
   const stage = (from: number, to: number) =>
-    REDUCED_MOTION ? 1 : smoothstep((seqElapsed - from) / (to - from))
+    still ? 1 : smoothstep((seqElapsed - from) / (to - from))
   const coastP = stage(150, 900)
   const fillP = stage(750, 1450)
   const particleP = stage(1350, 1750)
@@ -318,7 +376,11 @@ export function MapCanvas() {
   if (ready) {
     const { readings, scale, noData } = choro
     const inkRgb = rgbVar('--color-ink-1')
-    const sphere = lerpRgb(rgbVar('--color-ink-1'), rgbVar('--color-ink-2'), 0.55)
+    const sphere = lerpRgb(
+      rgbVar('--color-ink-1'),
+      rgbVar('--color-ink-2'),
+      0.55,
+    )
     const landBase = lerpRgb(
       rgbVar('--color-ink-2'),
       rgbVar('--color-pressure-1'),
@@ -395,9 +457,7 @@ export function MapCanvas() {
             lines.push('NO TURNOVER OBSERVATIONS (V1)')
           } else if (!r) {
             lines.push(
-              includeEstimates
-                ? 'NO OBSERVATION'
-                : 'NO OBSERVATION · OBS MODE',
+              includeEstimates ? 'NO OBSERVATION' : 'NO OBSERVATION · OBS MODE',
             )
           } else if (measure === 'stock') {
             lines.push(`${formatUsd(r.value)} · GRADE ${r.grade}`)
@@ -449,7 +509,7 @@ export function MapCanvas() {
       }),
     )
 
-    if (arcState && arcState.arcs.length > 0) {
+    if (arcState?.key === arcKey && arcState.arcs.length > 0) {
       layers.push(
         new PathLayer<FlowArc>({
           id: 'flow-routes',
@@ -470,7 +530,7 @@ export function MapCanvas() {
           pickable: false,
         }),
       )
-      const currentTime = REDUCED_MOTION
+      const currentTime = still
         ? ARC_LOOP * 0.37
         : ((clockMs / 1000) * 4.0) % ARC_LOOP
       for (const cls of ['obs', 'derived', 'model'] as const) {
@@ -484,7 +544,7 @@ export function MapCanvas() {
             getPath: (a) => a.path,
             getTimestamps: (a) => a.timestamps,
             currentTime,
-            trailLength: REDUCED_MOTION ? ARC_LOOP : cfg.trail,
+            trailLength: still ? ARC_LOOP : cfg.trail,
             getColor: (a) => {
               const c = a.inbound ? amber : cyan
               return [c[0], c[1], c[2], cfg.alpha]
@@ -575,7 +635,22 @@ export function MapCanvas() {
       )}
 
       {/* honesty chips — nearest-shard + sync state (instrument language) */}
-      <div className="pointer-events-none absolute bottom-24 left-6 z-10 space-y-1">
+      <div
+        className={`pointer-events-none absolute z-10 space-y-1 ${embed ? 'bottom-3 inset-x-3 text-center' : 'bottom-24 left-6 right-6'}`}
+      >
+        {measure === 'flow' && arcState?.key === arcKey && (
+          <p className="readout inline-block bg-ink-0/85 px-2 py-1 text-[11px] text-paper">
+            {t('map.bilateral')} · {period}
+            {arcState.effPeriod &&
+              arcState.effPeriod !== period &&
+              ` → ${arcState.effPeriod}`}
+            {' · '}
+            {arcState.arcs.length
+              ? t('map.estimatedChange')
+              : t('map.noChange')}
+            {!includeEstimates && ' · OBS'}
+          </p>
+        )}
         {nearestNote && (
           <p className="readout text-[10px] tracking-[0.12em] text-paper-dim/80">
             NEAREST OBS {nearestNote}

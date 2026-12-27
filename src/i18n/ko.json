@@ -1,4 +1,9 @@
 {
+  "map": {
+    "bilateral": "양자 경로",
+    "estimatedChange": "잔액 변화 추정치 · 실제 거래 관측값 아님",
+    "noChange": "해당 조건의 변화 자료 없음"
+  },
   "common": {
     "close": "닫기",
     "preparing": "관측 준비 중",

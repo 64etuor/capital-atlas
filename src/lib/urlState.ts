@@ -8,6 +8,16 @@ import { indexFromPeriod, latestPeriod, periodFromIndex } from './periods'
 import type { useViewStore } from '../store/viewStore'
 import i18n, { applyLocale } from '../i18n'
 
+export function entryOptions(search: string) {
+  const p = new URLSearchParams(search)
+  const embed = p.get('embed') === '1'
+  return {
+    embed,
+    autoplay: p.get('autoplay') === '1',
+    skipTutorial: embed || p.get('tutorial') === '0',
+  }
+}
+
 export interface UrlState {
   view?: 'globe' | 'synoptic' | 'station'
   country?: string
@@ -63,10 +73,18 @@ export function parseUrlState(search: string): UrlState {
 }
 
 /** 기본값(globe/all/최신분기/owner/stock/est/en)은 생략 — URL을 짧게. */
-export function serializeUrlState(s: Required<Omit<UrlState, 'country'>> & {
-  country: string | null
-}): string {
+export function serializeUrlState(
+  s: Required<Omit<UrlState, 'country'>> & {
+    country: string | null
+  },
+  search = '',
+): string {
   const p = new URLSearchParams()
+  const entry = new URLSearchParams(search)
+  for (const key of ['tutorial', 'embed', 'autoplay']) {
+    const value = entry.get(key)
+    if (value === '0' || value === '1') p.set(key, value)
+  }
   if (s.view !== 'globe') p.set('view', s.view)
   if (s.country) p.set('country', s.country)
   if (s.asset !== 'all') p.set('asset', s.asset)
@@ -86,7 +104,9 @@ type ViewStore = typeof useViewStore
 export function applyUrlState(store: ViewStore): void {
   const u = parseUrlState(window.location.search)
   store.setState((prev) => ({
-    appView: u.view ?? prev.appView,
+    appView: entryOptions(window.location.search).embed
+      ? 'globe'
+      : (u.view ?? prev.appView),
     selectedCountry: u.country ?? prev.selectedCountry,
     stationAsset: u.asset ?? prev.stationAsset,
     basis: u.basis ?? prev.basis,
@@ -109,17 +129,20 @@ export function startUrlSync(store: ViewStore): void {
   const push = () => {
     const s = store.getState()
     const next =
-      serializeUrlState({
-        view: s.appView,
-        country: s.selectedCountry,
-        asset: s.stationAsset,
-        period: periodFromIndex(s.periodIndex),
-        basis: s.basis,
-        measure: s.measure,
-        vis: s.includeEstimates ? 'est' : 'obs',
-        curr: s.currency,
-        lang: i18n.language === 'ko' ? 'ko' : 'en',
-      }) || window.location.pathname
+      serializeUrlState(
+        {
+          view: s.appView,
+          country: s.selectedCountry,
+          asset: s.stationAsset,
+          period: periodFromIndex(s.periodIndex),
+          basis: s.basis,
+          measure: s.measure,
+          vis: s.includeEstimates ? 'est' : 'obs',
+          curr: s.currency,
+          lang: i18n.language === 'ko' ? 'ko' : 'en',
+        },
+        window.location.search,
+      ) || window.location.pathname
     if (window.location.search !== (next.startsWith('?') ? next : '')) {
       window.history.replaceState(null, '', next)
     }
