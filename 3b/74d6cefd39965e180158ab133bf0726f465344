@@ -1,0 +1,34 @@
+src/features/map/GlobeOverview.tsx
+  s_ba5f505410ccb6::t_c1ac62f74e14e5 1-7,9-36,38-41,43,45,47-50,52-57,59-61,63-73,75,77-78,81-84,86-90,92-98,100-106,109-115,117-122,124,155-161,163-165
+  s_ba5f505410ccb6::t_471450c563971e 8,37,42,44,46,51,58,62,74,76,79-80,85,91,99,107-108,116,123,125-154,162
+src/features/map/overview.ts
+  s_ba5f505410ccb6::t_c1ac62f74e14e5 1-41
+src/features/map/MapCanvas.tsx
+  s_ba5f505410ccb6::t_c1ac62f74e14e5 43-44,122,152,279-280,290-295,297-299,314,652-671
+  s_ba5f505410ccb6::t_4ccaebf7df3ce2 296,672-673
+src/i18n/ko.json
+  s_ba5f505410ccb6::t_c1ac62f74e14e5 2-18
+src/i18n/en.json
+  s_ba5f505410ccb6::t_c1ac62f74e14e5 2-12,16-18
+  s_ba5f505410ccb6::t_90427650115efb 13-15
+src/features/map/overview.css
+  s_ba5f505410ccb6::t_f1a736fe57030a 1-284
+src/features/map/overview.test.ts
+  s_ba5f505410ccb6::t_8a7ff959238f1d 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "3b74d6cefd39965e180158ab133bf0726f465344",
+  "prompts": {},
+  "sessions": {
+    "s_ba5f505410ccb6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b6df-043c-72e1-82fe-f52aaee021ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "64etuor <130260521+64etuor@users.noreply.github.com>"
+    }
+  }
+}
