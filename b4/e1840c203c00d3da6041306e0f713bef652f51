@@ -1,0 +1,19 @@
+scripts/pre-push
+  s_74fae5ced6ddc0::t_40604cfd5032e4 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.19",
+  "base_commit_sha": "b4e1840c203c00d3da6041306e0f713bef652f51",
+  "prompts": {},
+  "sessions": {
+    "s_74fae5ced6ddc0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c8f4-7795-7383-8a9e-718ef4b1ec94",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "64etuor <130260521+64etuor@users.noreply.github.com>"
+    }
+  }
+}
