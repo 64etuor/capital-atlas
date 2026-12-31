@@ -1,0 +1,57 @@
+#!/bin/bash
+# From the repository root, if there is no existing pre-push hook:
+# install -m 755 scripts/pre-push "$(git rev-parse --git-common-dir)/hooks/pre-push"
+# Checks run in a temporary checkout of the commit being sent.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+while read -r var; do unset "$var"; done < <(git rev-parse --local-env-vars)
+zero=0000000000000000000000000000000000000000
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/local-check.XXXXXXXX")
+cleanup() {
+  if [[ -f $tmp/tree/.git ]]; then git -C "$root" worktree remove --force "$tmp/tree"; fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+check_project() {
+  npx --yes pnpm@10.34.11 install --frozen-lockfile
+  npx --yes pnpm@10.34.11 test
+  npx --yes pnpm@10.34.11 typecheck
+  npx --yes pnpm@10.34.11 lint
+  npx --yes pnpm@10.34.11 build
+  npx --yes pnpm@10.34.11 browser:check
+  npx --yes pnpm@10.34.11 data:check
+}
+
+# Consume every ref before starting child processes. Check each distinct tree once.
+cat > "$tmp/refs"
+while read -r _ sha remote old; do
+  [[ $sha != "$zero" ]] || continue
+  case "$remote" in refs/heads/*|refs/tags/*) ;; *) continue ;; esac
+  commit=$(git rev-parse "$sha^{commit}")
+  if [[ $old == "$zero" ]]; then
+    old=$(git merge-base "$commit" refs/remotes/origin/main || git hash-object -w -t tree /dev/null)
+  fi
+  if ! git cat-file -e "$old^{tree}" 2>/dev/null; then old=$(git hash-object -w -t tree /dev/null); fi
+  git diff --name-only --no-renames "$old" "$commit" >> "$tmp/$commit.files"
+  printf '%s\n' "$commit" >> "$tmp/commits"
+done < "$tmp/refs"
+[[ -f $tmp/commits ]] || exit 0
+sort -u "$tmp/commits" > "$tmp/unique"
+while read -r commit; do
+  files="$tmp/$commit.files"
+  [[ -s $files ]] || continue
+  echo "Local checks: $commit"
+  git worktree add -q --detach "$tmp/tree" "$commit"
+  cd "$tmp/tree"
+  if grep -q '^\.github/workflows/' "$files"; then actionlint; fi
+  if grep -qx 'scripts/pre-push' "$files" && [[ -f scripts/pre-push ]]; then
+    bash -n scripts/pre-push
+  fi
+  if grep -Ev '^(docs/|\.github/workflows/|scripts/pre-push$)|\.md$' "$files" >/dev/null; then
+    check_project "$files" </dev/null
+  fi
+  cd "$root"
+  git worktree remove --force "$tmp/tree"
+done < "$tmp/unique"
